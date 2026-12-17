@@ -42,7 +42,7 @@ Dès l'étage 3 (~30 s), des monstres tirent des projectiles à esquiver pendant
 - [x] Montée sans fin d'étages générés, 4 types de monstres pour commencer *(guessed)*
 - [x] 3 cœurs, écran de fin, record sauvegardé
 - [x] Âmes gagnées en jouant → débloquer des boucliers à pouvoirs (3 au départ) *(guessed)*
-- [ ] Bestiaire : chaque monstre vu/tué s'inscrit, avec des variantes rares *(guessed)*
+- [x] Bestiaire : chaque monstre vu/tué s'inscrit, avec des variantes rares *(guessed)*
 - [ ] Pixel art + game feel (arrêt à l'impact, tremblement, traînée dorée) *(guessed)*
 
 ## Keep

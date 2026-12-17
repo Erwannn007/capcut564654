@@ -1,6 +1,6 @@
-// Le Paladin Ricochet — prototype étape 5 : lancer, ricochets, rappel,
+// Le Paladin Ricochet — prototype étape 6 : lancer, ricochets, rappel,
 // monstres qui attaquent, 3 cœurs, montée sans fin d'étages générés,
-// record sauvegardé, âmes et armurerie (boucliers à pouvoirs).
+// record sauvegardé, âmes, armurerie (boucliers à pouvoirs) et bestiaire.
 // Formes simples, pas encore de pixel art. Tous les réglages sont dans CFG.
 'use strict';
 
@@ -38,6 +38,45 @@ const CFG = {
 
   soulValue: { grunt: 1, brute: 2, archer: 2, charger: 3 },
   blastRadius: 24,       // explosion du Bouclier de Braise
+
+  rareChance: 0.04,      // chance qu'un monstre soit une variante rare…
+  rarePerFloor: 0.005,   // …un peu plus à chaque étage…
+  rareMax: 0.1,          // …sans dépasser ça
+  rareSouls: 5,          // multiplicateur d'âmes des rares
+};
+
+// ---------- bestiaire ----------
+const BESTIARY = [
+  { id: 'grunt', type: 'grunt', rare: false, name: 'Goule',
+    desc: ['Errante affamée de la tour.', 'Lente, mais ne s\'arrête jamais.'] },
+  { id: 'grunt_rare', type: 'grunt', rare: true, name: 'Goule d\'ivoire',
+    desc: ['Blanchie par les siècles.', 'Rare : +1 PV, 5x les âmes.'] },
+  { id: 'brute', type: 'brute', rare: false, name: 'Brute',
+    desc: ['Masse de chair et de rage.', 'Il faut deux coups pour l\'abattre.'] },
+  { id: 'brute_rare', type: 'brute', rare: true, name: 'Brute de fer',
+    desc: ['Bardée de fer, elle encaisse.', 'Rare : +1 PV, 5x les âmes.'] },
+  { id: 'archer', type: 'archer', rare: false, name: 'Archer maudit',
+    desc: ['Il tire depuis les hauteurs.', 'Son arc brille avant le tir.'] },
+  { id: 'archer_rare', type: 'archer', rare: true, name: 'Archer spectral',
+    desc: ['Un archer devenu pur esprit.', 'Rare : +1 PV, 5x les âmes.'] },
+  { id: 'charger', type: 'charger', rare: false, name: 'Chargeur',
+    desc: ['Il guette ta faiblesse.', 'Fonce dès que tu lances.'] },
+  { id: 'charger_rare', type: 'charger', rare: true, name: 'Chargeur de braise',
+    desc: ['Sa charge laisse des cendres.', 'Rare : +1 PV, 5x les âmes.'] },
+];
+const beastId = (m) => m.type + (m.rare ? '_rare' : '');
+const beastInfo = (id) => BESTIARY.find((b) => b.id === id);
+
+// couleurs des monstres (base et rare)
+const MONSTER_COL = {
+  grunt: { body: '#d8434b', dark: '#7a1f33' },
+  grunt_rare: { body: '#f1e6cc', dark: '#a89c80' },
+  brute: { body: '#7a1f33', dark: '#d8434b' },
+  brute_rare: { body: '#7f8ea8', dark: '#cfd8e6' },
+  archer: { body: '#9b5de5', dark: '#5a2d8c' },
+  archer_rare: { body: '#7fe0ff', dark: '#2f7f99' },
+  charger: { body: '#ff7a3c', dark: '#9c3d14' },
+  charger_rare: { body: '#ffd23c', dark: '#a8781a' },
 };
 
 // ---------- boucliers ----------
@@ -72,9 +111,11 @@ function floorRules(f) {
 const SAVE_KEY = 'paladin-ricochet-v1';
 const save = loadSave();
 function loadSave() {
-  const base = { bestFloor: 0, bestKills: 0, runs: 0, souls: 0, owned: ['novice'], equipped: 'novice' };
+  const base = { bestFloor: 0, bestKills: 0, runs: 0, souls: 0, owned: ['novice'], equipped: 'novice',
+    bestiary: {}, bestiaryNew: false };
   try {
     const s = Object.assign(base, JSON.parse(localStorage.getItem(SAVE_KEY)) || {});
+    if (!s.bestiary || typeof s.bestiary !== 'object') s.bestiary = {};
     if (!Array.isArray(s.owned) || !s.owned.includes('novice')) s.owned = ['novice'];
     if (!s.owned.includes(s.equipped)) s.equipped = 'novice';
     return s;
@@ -123,7 +164,7 @@ let kills, throwKills, hearts, invuln, gameOver, gameOverTime;
 let floor, rules, spawned, floorKills, phase, phaseTime, scroll;
 let spawnTimer, freeze = 0, shake = 0, time = 0, hurtFlash = 0, bannerTime = 0;
 let recordAnnounced, lastRun = null, recordBurstDone = false;
-let runSouls, ward, screen = 'game', armoryMsg = null;
+let runSouls, ward, screen = 'game', armoryMsg = null, beastSel = null;
 // tutoriel : compteurs gardés entre les parties
 let throws = 0, recalls = 0, blocks = 0;
 
@@ -277,7 +318,9 @@ function movePaladin(dx, dy) {
 const inRect = (x, y, r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
 const GO_Y = H * 0.3;
 const BTN_REPLAY = { x: W / 2 - 50, y: GO_Y + 150, w: 100, h: 22 };
-const BTN_ARMORY = { x: W / 2 - 42, y: GO_Y + 180, w: 84, h: 18 };
+const BTN_ARMORY = { x: W / 2 - 80, y: GO_Y + 180, w: 76, h: 18 };
+const BTN_BESTIARY = { x: W / 2 + 4, y: GO_Y + 180, w: 76, h: 18 };
+const beastCardRect = (i) => ({ x: 12 + (i % 2) * 80, y: 42 + Math.floor(i / 2) * 54, w: 76, h: 50 });
 const BTN_BACK = { x: W / 2 - 40, y: H - 34, w: 80, h: 20 };
 const cardRect = (i) => ({ x: 12, y: 46 + i * 58, w: W - 24, h: 52 });
 
@@ -285,6 +328,13 @@ function menuTap(x, y) {
   if (screen === 'game') {
     if (inRect(x, y, BTN_REPLAY)) resetGame();
     else if (inRect(x, y, BTN_ARMORY)) { screen = 'armory'; armoryMsg = null; }
+    else if (inRect(x, y, BTN_BESTIARY)) {
+      screen = 'bestiary'; beastSel = null;
+      if (save.bestiaryNew) { save.bestiaryNew = false; writeSave(); }
+    }
+  } else if (screen === 'bestiary') {
+    if (inRect(x, y, BTN_BACK)) { screen = 'game'; return; }
+    BESTIARY.forEach((b, i) => { if (inRect(x, y, beastCardRect(i))) beastSel = b.id; });
   } else if (screen === 'armory') {
     if (inRect(x, y, BTN_BACK)) { screen = 'game'; return; }
     SHIELDS.forEach((s, i) => { if (inRect(x, y, cardRect(i))) armoryChoose(s); });
@@ -378,14 +428,33 @@ function spawnMonster() {
   let speed = CFG.monsterSpeed * rules.speedMul * rand(0.8, 1.3);
   if (type === 'brute') speed *= 0.7;
   if (type === 'archer') speed *= 2;
+  const rare = Math.random() < Math.min(CFG.rareMax, CFG.rareChance + floor * CFG.rarePerFloor);
+  const hp = (type === 'brute' ? 2 : 1) + (rare ? 1 : 0);
   monsters.push({
-    type, x: rand(WALL + r + 4, W - WALL - r - 4), y: -r, r,
-    hp: type === 'brute' ? 2 : 1, maxHp: type === 'brute' ? 2 : 1, speed,
-    phase: Math.random() * 6.28, hitCd: 0, flash: 0, dead: false,
+    type, rare, x: rand(WALL + r + 4, W - WALL - r - 4), y: -r, r,
+    hp, maxHp: hp, speed,
+    phase: Math.random() * 6.28, hitCd: 0, flash: 0, dead: false, seen: false,
     stopY: rand(CFG.archerStopMin, CFG.archerStopMax), fireTimer: rand(1, rules.archerFireEvery), aim: 0,
     mode: 'walk', modeTime: 0, dvx: 0, dvy: 0,
   });
   spawned++;
+}
+
+// bestiaire : un monstre aperçu ou vaincu pour la première fois
+function beastEntry(id) { return save.bestiary[id] || (save.bestiary[id] = { seen: false, kills: 0 }); }
+function registerSeen(m) {
+  const e = beastEntry(beastId(m));
+  if (m.rare) { addText(m.x, 24, 'Rare !', MONSTER_COL[beastId(m)].body, 1); burst(m.x, 14, 10, MONSTER_COL[beastId(m)].body, 50); }
+  if (!e.seen) { e.seen = true; save.bestiaryNew = true; }
+}
+function registerKill(m) {
+  const id = beastId(m), e = beastEntry(id);
+  e.seen = true;
+  if (e.kills === 0) {
+    save.bestiaryNew = true;
+    texts.push({ x: W / 2, y: H * 0.45, str: 'Nouveau : ' + beastInfo(id).name + ' !', color: MONSTER_COL[id].body, size: 1, life: 1.6 });
+  }
+  e.kills++;
 }
 
 function hitMonster(m, fromBlast = false) {
@@ -395,8 +464,8 @@ function hitMonster(m, fromBlast = false) {
   if (m.mode === 'dash' || m.mode === 'wind') m.mode = 'walk';
   if (m.hp <= 0) {
     m.dead = true; kills++; floorKills++; throwKills++;
-    const c = m.type === 'archer' ? COL.archer : m.type === 'charger' ? COL.charger : COL.monster;
-    burst(m.x, m.y, 12, c, 90);
+    burst(m.x, m.y, m.rare ? 24 : 12, MONSTER_COL[beastId(m)].body, m.rare ? 120 : 90);
+    registerKill(m);
     dropSoul(m);
     if (SH.fire && !fromBlast) blast(m.x, m.y);
   } else {
@@ -415,8 +484,9 @@ function blast(x, y) {
 }
 
 function dropSoul(m) {
-  const v = CFG.soulValue[m.type] || 1;
-  wisps.push({ x: m.x, y: m.y, v, t: 0, sx: m.x, sy: m.y });
+  const v = (CFG.soulValue[m.type] || 1) * (m.rare ? CFG.rareSouls : 1);
+  wisps.push({ x: m.x, y: m.y, v, t: 0, sx: m.x, sy: m.y, rare: m.rare });
+  if (m.rare) addText(m.x, m.y - 10, '+' + v + ' âmes', COL.soul, 1);
 }
 
 function updateMonsters(dt) {
@@ -430,6 +500,10 @@ function updateMonsters(dt) {
   for (const m of monsters) {
     m.hitCd = Math.max(0, m.hitCd - dt); m.flash = Math.max(0, m.flash - dt);
     m.phase += dt * 2;
+    if (!m.seen && m.y > 0) { m.seen = true; registerSeen(m); }
+    if (m.rare && Math.random() < dt * 6) { // scintillement des rares
+      particles.push({ x: m.x + rand(-m.r, m.r), y: m.y + rand(-m.r, m.r), vx: 0, vy: -12, life: 0.4, max: 0.4, color: MONSTER_COL[beastId(m)].body });
+    }
     if (m.type === 'archer') updateArcher(m, dt);
     else if (m.type === 'charger') updateCharger(m, dt);
     else {
@@ -609,6 +683,7 @@ function draw() {
   ctx.setTransform(scale * dpr, 0, 0, scale * dpr, (offX + sx * scale) * dpr, (offY + sy * scale) * dpr);
 
   if (screen === 'armory') { drawArmory(); return; }
+  if (screen === 'bestiary') { drawBestiary(); return; }
 
   // salle (les briques et les torches défilent pendant la montée)
   ctx.fillStyle = COL.bg; ctx.fillRect(0, 0, W, H);
@@ -645,15 +720,7 @@ function draw() {
   } else for (const p of pillars) drawPillar(p, 0);
 
   // monstres
-  for (const m of monsters) {
-    if (m.type === 'archer') { drawArcher(m); continue; }
-    if (m.type === 'charger') { drawCharger(m); continue; }
-    ctx.fillStyle = m.flash > 0 ? '#ffffff' : (m.maxHp > 1 ? COL.monsterDark : COL.monster);
-    circle(m.x, m.y, m.r);
-    if (m.maxHp > 1 && m.hp > 1) { ctx.strokeStyle = COL.monster; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(m.x, m.y, m.r - 1, 0, 7); ctx.stroke(); }
-    ctx.fillStyle = COL.eye;
-    ctx.fillRect(m.x - m.r * 0.45 - 1, m.y - 1, 2, 2); ctx.fillRect(m.x + m.r * 0.45 - 1, m.y - 1, 2, 2);
-  }
+  for (const m of monsters) drawMonster(m);
 
   // flèches
   ctx.strokeStyle = COL.arrow; ctx.lineWidth = 1.5;
@@ -774,26 +841,45 @@ function drawPillar(p, dy) {
   ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(p.x, p.y + dy + p.h, p.w, 3); // ombre
 }
 
-function drawArcher(m) {
-  ctx.fillStyle = m.flash > 0 ? '#ffffff' : COL.archer;
+// m.sil : couleur unie (silhouette du bestiaire)
+function drawMonster(m) {
+  const pal = MONSTER_COL[beastId(m)];
+  if (m.rare && !m.sil) { // halo des rares
+    ctx.globalAlpha = 0.18 + Math.sin(time * 5 + m.phase) * 0.08; ctx.fillStyle = pal.body;
+    circle(m.x, m.y, m.r + 5); ctx.globalAlpha = 1;
+  }
+  if (m.type === 'archer') { drawArcher(m, pal); return; }
+  if (m.type === 'charger') { drawCharger(m, pal); return; }
+  ctx.fillStyle = m.sil || (m.flash > 0 ? '#ffffff' : pal.body);
+  circle(m.x, m.y, m.r);
+  if (m.sil) return;
+  if (m.maxHp > 1 && m.hp > 1) { ctx.strokeStyle = pal.dark; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(m.x, m.y, m.r - 1, 0, 7); ctx.stroke(); }
+  ctx.fillStyle = COL.eye;
+  ctx.fillRect(m.x - m.r * 0.45 - 1, m.y - 1, 2, 2); ctx.fillRect(m.x + m.r * 0.45 - 1, m.y - 1, 2, 2);
+}
+
+function drawArcher(m, pal) {
+  ctx.fillStyle = m.sil || (m.flash > 0 ? '#ffffff' : pal.body);
   // corps en losange
   ctx.beginPath(); ctx.moveTo(m.x, m.y - m.r); ctx.lineTo(m.x + m.r, m.y); ctx.lineTo(m.x, m.y + m.r); ctx.lineTo(m.x - m.r, m.y); ctx.closePath(); ctx.fill();
+  if (m.sil) return;
   ctx.fillStyle = COL.eye; ctx.fillRect(m.x - 3, m.y - 1, 2, 2); ctx.fillRect(m.x + 1, m.y - 1, 2, 2);
   // arc qui se tend avant le tir
-  ctx.strokeStyle = m.aim > 0 ? COL.goldLight : COL.archerDark; ctx.lineWidth = 1.2;
+  ctx.strokeStyle = m.aim > 0 ? COL.goldLight : pal.dark; ctx.lineWidth = 1.2;
   ctx.beginPath(); ctx.arc(m.x, m.y + m.r - 1, 5, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
   if (m.aim > 0) {
     ctx.fillStyle = `rgba(255,240,176,${m.aim})`; circle(m.x, m.y + m.r + 3, 1.5);
   }
 }
 
-function drawCharger(m) {
+function drawCharger(m, pal) {
   // triangle pointé vers le paladin, plus vif quand il charge
   const ang = m.mode === 'dash' ? Math.atan2(m.dvy, m.dvx) : Math.atan2(paladin.y - m.y, paladin.x - m.x);
   ctx.save(); ctx.translate(m.x, m.y); ctx.rotate(ang);
-  ctx.fillStyle = m.flash > 0 ? '#ffffff' : (m.mode === 'walk' ? COL.chargerDark : COL.charger);
+  ctx.fillStyle = m.sil || (m.flash > 0 ? '#ffffff' : (m.mode === 'walk' ? pal.dark : pal.body));
   ctx.beginPath(); ctx.moveTo(m.r + 2, 0); ctx.lineTo(-m.r, -m.r); ctx.lineTo(-m.r + 3, 0); ctx.lineTo(-m.r, m.r); ctx.closePath(); ctx.fill();
   ctx.restore();
+  if (m.sil) return;
   ctx.fillStyle = m.mode === 'wind' ? COL.goldLight : COL.eye;
   ctx.fillRect(m.x - 1, m.y - 1, 2, 2);
   if (m.mode === 'dash') { ctx.fillStyle = 'rgba(255,122,60,0.35)'; circle(m.x - m.dvx * 0.06, m.y - m.dvy * 0.06, m.r * 0.8); }
@@ -858,7 +944,50 @@ function drawGameOver() {
   if (gameOverTime > 0.8) {
     drawButton(BTN_REPLAY, 'Rejouer', true);
     drawButton(BTN_ARMORY, 'Armurerie', false, canBuySomething());
+    drawButton(BTN_BESTIARY, 'Bestiaire', false, save.bestiaryNew);
   }
+}
+
+function drawBestiary() {
+  ctx.fillStyle = COL.bg; ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = COL.goldLight; ctx.font = 'bold 14px system-ui, sans-serif';
+  ctx.fillText('Bestiaire', W / 2, 16);
+  const found = BESTIARY.filter((b) => (save.bestiary[b.id] || {}).kills > 0).length;
+  ctx.fillStyle = COL.text; ctx.font = '8px system-ui, sans-serif';
+  ctx.fillText(found + ' / ' + BESTIARY.length + ' vaincus', W / 2, 30);
+
+  BESTIARY.forEach((b, i) => {
+    const r = beastCardRect(i), e = save.bestiary[b.id] || { seen: false, kills: 0 };
+    const pal = MONSTER_COL[b.id];
+    ctx.fillStyle = COL.panel; ctx.fillRect(r.x, r.y, r.w, r.h);
+    ctx.strokeStyle = beastSel === b.id ? COL.gold : (b.rare && e.kills ? pal.body : COL.panelLine);
+    ctx.lineWidth = beastSel === b.id ? 1.5 : 1; ctx.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
+    // le monstre (silhouette tant qu'il n'est pas vaincu)
+    const size = b.type === 'brute' ? 10 : b.type === 'charger' ? 7 : 8;
+    const fake = { type: b.type, rare: b.rare, x: r.x + r.w / 2, y: r.y + 17, r: size, hp: 1, maxHp: 1,
+      flash: 0, aim: 0, mode: 'walk', dvx: 0, dvy: 0, phase: i,
+      sil: e.kills > 0 ? null : (e.seen ? '#3a3360' : '#221e3a') };
+    drawMonster(fake);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = e.kills > 0 ? (b.rare ? pal.body : COL.goldLight) : e.seen ? COL.text : 'rgba(201,195,230,0.35)';
+    ctx.font = 'bold 6.5px system-ui, sans-serif';
+    ctx.fillText(e.seen || e.kills ? b.name : '???', r.x + r.w / 2, r.y + 34);
+    ctx.fillStyle = 'rgba(201,195,230,0.6)'; ctx.font = '6px system-ui, sans-serif';
+    ctx.fillText(e.kills > 0 ? 'Vaincus : ' + e.kills : e.seen ? 'Aperçu' : (b.rare ? 'Variante rare' : 'Inconnu'), r.x + r.w / 2, r.y + 43);
+  });
+
+  // détail de la fiche touchée
+  if (beastSel) {
+    const b = beastInfo(beastSel), e = save.bestiary[b.id] || { seen: false, kills: 0 };
+    ctx.textAlign = 'center'; ctx.fillStyle = COL.text; ctx.font = '7px system-ui, sans-serif';
+    if (e.kills > 0) { ctx.fillText(b.desc[0], W / 2, H - 56); ctx.fillText(b.desc[1], W / 2, H - 46); }
+    else ctx.fillText(e.seen ? 'Bats-le une fois pour en savoir plus.' : 'Pas encore rencontré.', W / 2, H - 51);
+  } else {
+    ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(201,195,230,0.5)'; ctx.font = '7px system-ui, sans-serif';
+    ctx.fillText('Touche une fiche pour la lire', W / 2, H - 51);
+  }
+  drawButton(BTN_BACK, 'Retour', false);
 }
 
 function drawArmory() {

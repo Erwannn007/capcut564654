@@ -11,10 +11,12 @@ export const RULES = {
 };
 
 export const ENEMIES = {
+  // Premier combat guidé (hors paliers)
+  epouvantail: { name: 'Épouvantail', hp: 14, every: 3, rule: null, pattern: [{ type: 'atk', n: 3 }] },
   // Combat 1
-  rat: { name: 'Rat des cendres', hp: 14, every: 2, rule: null, pattern: [{ type: 'atk', n: 3 }, { type: 'atk', n: 3 }, { type: 'steal', n: 1 }] },
-  follet: { name: 'Feu follet', hp: 12, every: 2, rule: 'goldless', pattern: [{ type: 'atk', n: 2, hits: 2 }, { type: 'block', n: 4 }] },
-  gargouille: { name: 'Gargouille', hp: 18, every: 3, rule: null, pattern: [{ type: 'atk', n: 5 }, { type: 'block', n: 5 }] },
+  rat: { name: 'Rat des cendres', hp: 21, every: 2, rule: null, pattern: [{ type: 'atk', n: 3 }, { type: 'atk', n: 3 }, { type: 'steal', n: 1 }] },
+  follet: { name: 'Feu follet', hp: 20, every: 2, rule: 'goldless', pattern: [{ type: 'atk', n: 2, hits: 2 }, { type: 'block', n: 4 }] },
+  gargouille: { name: 'Gargouille', hp: 23, every: 3, rule: null, pattern: [{ type: 'atk', n: 5 }, { type: 'block', n: 5 }] },
   // Combat 2
   spectre: { name: 'Spectre de givre', hp: 24, every: 2, rule: 'blueDouble', pattern: [{ type: 'atk', n: 4 }, { type: 'smother' }, { type: 'atk', n: 4 }] },
   golem: { name: 'Golem de suie', hp: 28, every: 3, rule: 'armor', pattern: [{ type: 'block', n: 6 }, { type: 'atk', n: 8 }] },

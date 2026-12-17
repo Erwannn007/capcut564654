@@ -1,8 +1,8 @@
 // Service worker : jeu jouable hors ligne. Changer VERSION à chaque mise en ligne.
-const VERSION = 'cendres-v1';
+const VERSION = 'cendres-v2';
 const FILES = [
   './', './index.html', './style.css', './manifest.json', './icon.svg',
-  './js/ui.js', './js/rules.js', './js/cards.js', './js/enemies.js', './js/rng.js', './js/save.js', './js/sfx.js',
+  './js/ui.js', './js/rules.js', './js/cards.js', './js/enemies.js', './js/rng.js', './js/save.js', './js/sfx.js', './js/tuto.js',
 ];
 
 self.addEventListener('install', (e) => {

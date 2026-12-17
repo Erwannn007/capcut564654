@@ -27,11 +27,13 @@
 | Carte | Effet | Cendre laissée | Revient avec |
 |---|---|---|---|
 | Étincelle | 2 dégâts | 🔴 rouge | 1 🔵 |
-| Brasier | 6 dégâts | 🔴🔴 | 2 🔴 |
+| Brasier | 6 dégâts | 🔴 | 2 🔴 |
 | Givre | Bouclier 4 | 🔵 bleue | 1 🔴 |
-| Souffle | Transforme 1 🔴 en 🔵 | aucune | 1 🔵 |
-| Braise d'or | 3 dégâts, +1 or | 🟡 dorée | 1 🟡 + 1 🔴 |
+| Tison | 3 dégâts | 🔵 bleue | 1 🔴 |
+| Braise d'or | 3 dégâts, +1 or | 🟡 dorée | 1 🔴 |
 | Phénix | Se rejoue seule si tu as 3 🔴 | 🔴🔴🔴 | ne revient pas (consommée pour de bon) |
+
+Règle de lecture : **une carte n'a qu'une couleur de coût** (deck de départ). Souffle est passée dans les cartes à débloquer : trop abstraite pour un premier deck, et presque jamais jouée par le bot.
 
 Le deck forme un **graphe** : chaque carte nourrit d'autres cartes. Construire son deck, c'est construire des boucles. La meilleure boucle possible est une machine infinie, et les boss existent pour la casser (« les cendres rouges s'éteignent à la fin de chaque tour »).
 
@@ -40,6 +42,10 @@ Le deck forme un **graphe** : chaque carte nourrit d'autres cartes. Construire s
 - **Défi du jour** : deck et ennemis tirés de la date, le même pour tout le monde (donc pour moi : un nouveau puzzle chaque jour). Score = PV restants + tours économisés.
 - **Mode libre** : graine aléatoire, déblocages de cartes au fil des victoires (une cinquantaine de cartes à terme).
 - **Ennemis à règles** : chaque ennemi modifie une règle de cendre (« la cendre bleue compte double », « tu ne peux garder que 4 cendres »). C'est ce qui renouvelle la réflexion sans ajouter de commandes.
+
+## Premier combat guidé
+
+À la première ouverture, un combat contre l'Épouvantail (14 PV) apprend les règles sans texte d'aide : les cartes apparaissent une par une (Étincelle, Tison, Givre, Brasier) et seule la carte qui enseigne la règle suivante est jouable. Il est impossible de le gagner sans faire revenir une carte. Les ennemis du premier palier ont plus de PV (21, 20 et 23) que les 19 dégâts d'un seul passage du deck : là aussi, il faut boucler.
 
 ## Commandes (une main)
 

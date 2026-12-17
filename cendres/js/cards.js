@@ -11,13 +11,13 @@ export const ASH_NAME = { r: 'rouge', b: 'bleue', g: 'dorée' };
 export const CARDS = {
   // --- Deck de départ ---
   etincelle: { name: 'Étincelle', fx: { dmg: 2 }, ash: { r: 1 }, cost: { b: 1 }, up: { fx: { dmg: 3 } } },
-  brasier: { name: 'Brasier', fx: { dmg: 6 }, ash: { r: 2 }, cost: { r: 2, b: 1 }, up: { fx: { dmg: 8 } } },
+  brasier: { name: 'Brasier', fx: { dmg: 6 }, ash: { r: 1 }, cost: { r: 2 }, up: { fx: { dmg: 8 } } },
   givre: { name: 'Givre', fx: { block: 4 }, ash: { b: 1 }, cost: { r: 1 }, up: { fx: { block: 6 } } },
   souffle: {
     name: 'Souffle', fx: { convert: { from: 'r', to: 'b', n: 2 } }, ash: {}, cost: { b: 1 },
     up: { fx: { convert: { from: 'r', to: 'b', n: 3 }, block: 2 } },
   },
-  braise_or: { name: "Braise d'or", fx: { dmg: 3, gold: 1 }, ash: { g: 1 }, cost: { g: 1, r: 1 }, up: { fx: { dmg: 4, gold: 1 } } },
+  braise_or: { name: "Braise d'or", fx: { dmg: 3, gold: 1 }, ash: { g: 1 }, cost: { r: 1 }, up: { fx: { dmg: 4, gold: 1 } } },
   tison: { name: 'Tison', fx: { dmg: 3 }, ash: { b: 1 }, cost: { r: 1 }, up: { fx: { dmg: 4 } } },
 
   // --- Cartes à débloquer ---
@@ -43,11 +43,11 @@ export const CARDS = {
   phenix: { name: 'Phénix', fx: { dmg: 8 }, ash: {}, cost: { r: 3 }, replay: true, up: { fx: { dmg: 10 } } },
 };
 
-export const STARTER = ['etincelle', 'etincelle', 'brasier', 'givre', 'givre', 'souffle', 'braise_or', 'tison'];
+export const STARTER = ['etincelle', 'etincelle', 'brasier', 'givre', 'givre', 'tison', 'braise_or', 'tison'];
 
 // Ordre dans lequel les cartes se débloquent en partie libre
 export const UNLOCK_ORDER = [
-  'eclat', 'glacier', 'brulure', 'foyer', 'bouclier_braise', 'soufflet', 'fumee', 'or_fondu', 'creuset',
+  'souffle', 'eclat', 'glacier', 'brulure', 'foyer', 'bouclier_braise', 'soufflet', 'fumee', 'or_fondu', 'creuset',
   'soin', 'tempete', 'rempart', 'sacrifice', 'braise_vive', 'miroir', 'lance', 'phenix',
 ];
 

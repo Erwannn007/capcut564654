@@ -1,10 +1,12 @@
-// Le Paladin Ricochet — prototype étape 6 : lancer, ricochets, rappel,
-// monstres qui attaquent, 3 cœurs, montée sans fin d'étages générés,
-// record sauvegardé, âmes, armurerie (boucliers à pouvoirs) et bestiaire.
-// Formes simples, pas encore de pixel art. Tous les réglages sont dans CFG.
+// Le Paladin Ricochet — étape 7 : pixel art (direction « Crypte froide »).
+// Lancer, ricochets, rappel, monstres qui attaquent, 3 cœurs, montée sans fin
+// d'étages générés, record, âmes, armurerie, bestiaire.
+// Le monde est dessiné à 180×320 puis agrandi sans lissage ; les textes sont
+// dessinés par-dessus en pleine résolution. Sprites : voir sprites.js.
+// Tous les réglages de jeu sont dans CFG.
 'use strict';
 
-const W = 180, H = 320;          // monde logique (portrait)
+const W = 180, H = 320;          // monde logique (portrait) = résolution du pixel art
 const WALL = 8;                  // épaisseur des murs
 
 const CFG = {
@@ -45,6 +47,20 @@ const CFG = {
   rareSouls: 5,          // multiplicateur d'âmes des rares
 };
 
+// ---------- boucliers ----------
+const SHIELDS = [
+  { id: 'novice', name: 'Bouclier du Novice', cost: 0, speed: 260, recall: 400, r: 6,
+    desc: ['Équilibré.', 'Le bouclier de tes débuts.'] },
+  { id: 'geant', name: 'Bouclier Géant', cost: 30, speed: 225, recall: 360, r: 9,
+    desc: ['Plus gros : touche plus', 'facilement. Un peu plus lent.'] },
+  { id: 'braise', name: 'Bouclier de Braise', cost: 75, speed: 260, recall: 400, r: 6, fire: true,
+    desc: ['Les monstres tués explosent', 'et blessent leurs voisins.'] },
+  { id: 'sanctuaire', name: 'Bouclier du Sanctuaire', cost: 150, speed: 260, recall: 420, r: 6, ward: true,
+    desc: ['Quand il vole, une aura', 'bloque un coup par lancer.'] },
+];
+SHIELDS.forEach((s) => { const rp = SHIELD_RAMPS[s.id]; s.color = rp[2]; s.light = rp[3]; });
+const shieldById = (id) => SHIELDS.find((s) => s.id === id) || SHIELDS[0];
+
 // ---------- bestiaire ----------
 const BESTIARY = [
   { id: 'grunt', type: 'grunt', rare: false, name: 'Goule',
@@ -66,31 +82,8 @@ const BESTIARY = [
 ];
 const beastId = (m) => m.type + (m.rare ? '_rare' : '');
 const beastInfo = (id) => BESTIARY.find((b) => b.id === id);
-
-// couleurs des monstres (base et rare)
-const MONSTER_COL = {
-  grunt: { body: '#d8434b', dark: '#7a1f33' },
-  grunt_rare: { body: '#f1e6cc', dark: '#a89c80' },
-  brute: { body: '#7a1f33', dark: '#d8434b' },
-  brute_rare: { body: '#7f8ea8', dark: '#cfd8e6' },
-  archer: { body: '#9b5de5', dark: '#5a2d8c' },
-  archer_rare: { body: '#7fe0ff', dark: '#2f7f99' },
-  charger: { body: '#ff7a3c', dark: '#9c3d14' },
-  charger_rare: { body: '#ffd23c', dark: '#a8781a' },
-};
-
-// ---------- boucliers ----------
-const SHIELDS = [
-  { id: 'novice', name: 'Bouclier du Novice', cost: 0, speed: 260, recall: 400, r: 6,
-    color: '#f2c14e', light: '#fff0b0', desc: ['Équilibré.', 'Le bouclier de tes débuts.'] },
-  { id: 'geant', name: 'Bouclier Géant', cost: 30, speed: 225, recall: 360, r: 9,
-    color: '#b8c4d6', light: '#eef3ff', desc: ['Plus gros : touche plus', 'facilement. Un peu plus lent.'] },
-  { id: 'braise', name: 'Bouclier de Braise', cost: 75, speed: 260, recall: 400, r: 6, fire: true,
-    color: '#ff7a3c', light: '#ffd29c', desc: ['Les monstres tués explosent', 'et blessent leurs voisins.'] },
-  { id: 'sanctuaire', name: 'Bouclier du Sanctuaire', cost: 150, speed: 260, recall: 420, r: 6, ward: true,
-    color: '#7fe0d4', light: '#e0fffa', desc: ['Quand il vole, une aura', 'bloque un coup par lancer.'] },
-];
-const shieldById = (id) => SHIELDS.find((s) => s.id === id) || SHIELDS[0];
+const beastColor = (id) => MONSTER_RAMPS[id][1];       // couleur moyenne
+const beastLight = (id) => MONSTER_RAMPS[id][2];       // couleur claire
 
 // Difficulté selon l'étage (1, 2, 3…)
 function floorRules(f) {
@@ -125,28 +118,35 @@ function writeSave() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* navigation privée : tant pis */ }
 }
 
+// couleurs de l'interface (les sprites ont leur palette dans sprites.js)
 const COL = {
-  bg: '#0d0b1a', wall: '#1d1933', brick: '#151229', pillar: '#2a2547', pillarTop: '#3b3563',
-  paladin: '#9aa6d0', paladinDark: '#5c6490', gold: '#f2c14e', goldLight: '#fff0b0',
-  monster: '#d8434b', monsterDark: '#7a1f33', archer: '#9b5de5', archerDark: '#5a2d8c',
-  charger: '#ff7a3c', chargerDark: '#9c3d14', soul: '#8fd3ff',
-  eye: '#ffe9e0', text: '#c9c3e6', torch: '#ff9a3c', arrow: '#e8d9ff', heart: '#e5394a', heartEmpty: '#3a2540',
-  panel: '#17142b', panelLine: '#2e2950',
+  gold: PAL.g, goldLight: PAL.G, text: '#c9c3e6', heart: PAL.R, soul: PAL.u, soulLight: PAL.W,
+  panel: '#17142b', panelLine: '#2e2950', arrow: PAL.A, letterbox: '#07060d',
 };
+const FONT = 'system-ui, sans-serif';
+const FONT_TITLE = 'Georgia, "Times New Roman", serif';
 
-// ---------- canvas & échelle ----------
+// ---------- canvas : écran + image basse résolution ----------
 const canvas = document.getElementById('game');
-const ctx = canvas.getContext('2d');
-let scale = 1, offX = 0, offY = 0, dpr = 1;
+const sctx = canvas.getContext('2d');          // écran (pleine résolution)
+const low = document.createElement('canvas');   // monde en pixel art
+low.width = W; low.height = H;
+const lctx = low.getContext('2d');
+let ctx = lctx;                                 // contexte de dessin courant
+let pxScale = 1, offXd = 0, offYd = 0;          // en pixels physiques
+let scale = 1, offX = 0, offY = 0, dpr = 1;     // en pixels CSS (pour le toucher)
 
 function resize() {
   dpr = window.devicePixelRatio || 1;
-  const cw = window.innerWidth, ch = window.innerHeight;
-  canvas.width = Math.round(cw * dpr);
-  canvas.height = Math.round(ch * dpr);
-  scale = Math.min(cw / W, ch / H);
-  offX = (cw - W * scale) / 2;
-  offY = (ch - H * scale) / 2;
+  canvas.width = Math.round(window.innerWidth * dpr);
+  canvas.height = Math.round(window.innerHeight * dpr);
+  let s = Math.min(canvas.width / W, canvas.height / H);
+  const si = Math.floor(s);
+  if (si >= 1 && si / s >= 0.85) s = si;        // agrandissement entier = pixels réguliers
+  pxScale = s;
+  offXd = Math.round((canvas.width - W * s) / 2);
+  offYd = Math.round((canvas.height - H * s) / 2);
+  scale = s / dpr; offX = offXd / dpr; offY = offYd / dpr;
 }
 window.addEventListener('resize', resize);
 resize();
@@ -154,6 +154,8 @@ resize();
 function toWorld(clientX, clientY) {
   return { x: (clientX - offX) / scale, y: (clientY - offY) / scale };
 }
+
+const bgCanvas = buildBackground(W, H, WALL);
 
 // ---------- état ----------
 const paladin = { x: W / 2, y: H - 40 };
@@ -314,15 +316,15 @@ function movePaladin(dx, dy) {
   paladin.y = clamp(paladin.y + dy, CFG.moveZoneTop, H - WALL - r);
 }
 
-// ---------- menus (fin de partie, armurerie) ----------
+// ---------- menus (fin de partie, armurerie, bestiaire) ----------
 const inRect = (x, y, r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
 const GO_Y = H * 0.3;
 const BTN_REPLAY = { x: W / 2 - 50, y: GO_Y + 150, w: 100, h: 22 };
 const BTN_ARMORY = { x: W / 2 - 80, y: GO_Y + 180, w: 76, h: 18 };
 const BTN_BESTIARY = { x: W / 2 + 4, y: GO_Y + 180, w: 76, h: 18 };
-const beastCardRect = (i) => ({ x: 12 + (i % 2) * 80, y: 42 + Math.floor(i / 2) * 54, w: 76, h: 50 });
 const BTN_BACK = { x: W / 2 - 40, y: H - 34, w: 80, h: 20 };
 const cardRect = (i) => ({ x: 12, y: 46 + i * 58, w: W - 24, h: 52 });
+const beastCardRect = (i) => ({ x: 12 + (i % 2) * 80, y: 42 + Math.floor(i / 2) * 54, w: 76, h: 50 });
 
 function menuTap(x, y) {
   if (screen === 'game') {
@@ -402,7 +404,7 @@ function updateShield(dt) {
       if (dot < 0) { shield.vx -= 2 * dot * c.nx; shield.vy -= 2 * dot * c.ny; }
       bounced = true;
     }
-    if (bounced) { burst(shield.x, shield.y, 4, SH.color, 50); shake = Math.max(shake, CFG.shakeBounce); }
+    if (bounced) { burst(shield.x, shield.y, 4, SH.light, 50); shake = Math.max(shake, CFG.shakeBounce); }
   }
   shield.trail.push({ x: shield.x, y: shield.y });
   if (shield.trail.length > 10) shield.trail.shift();
@@ -443,8 +445,8 @@ function spawnMonster() {
 // bestiaire : un monstre aperçu ou vaincu pour la première fois
 function beastEntry(id) { return save.bestiary[id] || (save.bestiary[id] = { seen: false, kills: 0 }); }
 function registerSeen(m) {
-  const e = beastEntry(beastId(m));
-  if (m.rare) { addText(m.x, 24, 'Rare !', MONSTER_COL[beastId(m)].body, 1); burst(m.x, 14, 10, MONSTER_COL[beastId(m)].body, 50); }
+  const id = beastId(m), e = beastEntry(id);
+  if (m.rare) { addText(m.x, 24, 'Rare !', beastLight(id), 1); burst(m.x, 14, 10, beastLight(id), 50); }
   if (!e.seen) { e.seen = true; save.bestiaryNew = true; }
 }
 function registerKill(m) {
@@ -452,7 +454,7 @@ function registerKill(m) {
   e.seen = true;
   if (e.kills === 0) {
     save.bestiaryNew = true;
-    texts.push({ x: W / 2, y: H * 0.45, str: 'Nouveau : ' + beastInfo(id).name + ' !', color: MONSTER_COL[id].body, size: 1, life: 1.6 });
+    texts.push({ x: W / 2, y: H * 0.45, str: 'Nouveau : ' + beastInfo(id).name + ' !', color: beastLight(id), size: 1, life: 1.6 });
   }
   e.kills++;
 }
@@ -464,7 +466,9 @@ function hitMonster(m, fromBlast = false) {
   if (m.mode === 'dash' || m.mode === 'wind') m.mode = 'walk';
   if (m.hp <= 0) {
     m.dead = true; kills++; floorKills++; throwKills++;
-    burst(m.x, m.y, m.rare ? 24 : 12, MONSTER_COL[beastId(m)].body, m.rare ? 120 : 90);
+    const id = beastId(m);
+    burst(m.x, m.y, m.rare ? 24 : 12, beastColor(id), m.rare ? 120 : 90);
+    burst(m.x, m.y, m.rare ? 8 : 4, beastLight(id), 60);
     registerKill(m);
     dropSoul(m);
     if (SH.fire && !fromBlast) blast(m.x, m.y);
@@ -476,7 +480,7 @@ function hitMonster(m, fromBlast = false) {
 // Bouclier de Braise : explosion qui blesse les voisins (pas de réaction en chaîne)
 function blast(x, y) {
   burst(x, y, 22, SH.color, 130);
-  particles.push({ ring: true, x, y, r: 4, max: 0.3, life: 0.3, color: SH.color });
+  particles.push({ ring: true, x, y, r: 4, max: 0.3, life: 0.3, color: SH.light });
   shake = Math.max(shake, 4);
   for (const o of monsters) {
     if (!o.dead && Math.hypot(o.x - x, o.y - y) < CFG.blastRadius + o.r) hitMonster(o, true);
@@ -502,7 +506,7 @@ function updateMonsters(dt) {
     m.phase += dt * 2;
     if (!m.seen && m.y > 0) { m.seen = true; registerSeen(m); }
     if (m.rare && Math.random() < dt * 6) { // scintillement des rares
-      particles.push({ x: m.x + rand(-m.r, m.r), y: m.y + rand(-m.r, m.r), vx: 0, vy: -12, life: 0.4, max: 0.4, color: MONSTER_COL[beastId(m)].body });
+      particles.push({ x: m.x + rand(-m.r, m.r), y: m.y + rand(-m.r, m.r), vx: 0, vy: -12, life: 0.4, max: 0.4, color: beastLight(beastId(m)) });
     }
     if (m.type === 'archer') updateArcher(m, dt);
     else if (m.type === 'charger') updateCharger(m, dt);
@@ -521,7 +525,7 @@ function updateMonsters(dt) {
     if (shield.state === 'held' && Math.hypot(m.x - hand.x, m.y - hand.y) < m.r + SH.r) {
       m.y -= CFG.blockKnock; m.flash = 0.08;
       if (m.mode === 'dash') { m.mode = 'walk'; m.y -= 10; }
-      burst(hand.x, hand.y - 3, 5, SH.color, 50); shake = Math.max(shake, 2);
+      burst(hand.x, hand.y - 3, 5, SH.light, 50); shake = Math.max(shake, 2);
     } else if (Math.hypot(m.x - paladin.x, m.y - paladin.y) < m.r + CFG.paladinR) {
       if (hurtPaladin()) { m.y -= 26; if (m.mode === 'dash') m.mode = 'walk'; }
     }
@@ -541,7 +545,7 @@ function updateArcher(m, dt) {
   if (m.fireTimer <= 0) {
     m.fireTimer = rules.archerFireEvery * rand(0.8, 1.2);
     const dx = paladin.x - m.x, dy = paladin.y - m.y, d = Math.hypot(dx, dy);
-    arrows.push({ x: m.x, y: m.y + m.r, vx: dx / d * CFG.arrowSpeed, vy: dy / d * CFG.arrowSpeed, dead: false });
+    arrows.push({ x: m.x, y: m.y + m.r + 4, vx: dx / d * CFG.arrowSpeed, vy: dy / d * CFG.arrowSpeed, dead: false });
   }
 }
 
@@ -572,11 +576,11 @@ function updateArrows(dt) {
     if (a.dead) continue;
     a.x += a.vx * dt; a.y += a.vy * dt;
     if (pillars.some((p) => a.x > p.x && a.x < p.x + p.w && a.y > p.y && a.y < p.y + p.h)) {
-      a.dead = true; burst(a.x, a.y, 3, COL.pillarTop, 30); continue;
+      a.dead = true; burst(a.x, a.y, 3, PAL.S, 30); continue;
     }
     if (shield.state === 'held' && Math.hypot(a.x - hand.x, a.y - hand.y) < SH.r + 2) {
       a.dead = true; blocks++;
-      burst(a.x, a.y, 6, SH.color, 60); shake = Math.max(shake, 1.5);
+      burst(a.x, a.y, 6, SH.light, 60); shake = Math.max(shake, 1.5);
       if (blocks <= 2) addText(hand.x, hand.y - 14, 'Bloqué !', COL.goldLight, 0.9);
     } else if (Math.hypot(a.x - paladin.x, a.y - paladin.y) < CFG.paladinR + 1) {
       a.dead = true; hurtPaladin();
@@ -591,8 +595,8 @@ function hurtPaladin() {
   if (invuln > 0 || gameOver) return false;
   if (ward && shield.state !== 'held') { // aura du Sanctuaire
     ward = false; invuln = 0.6;
-    burst(paladin.x, paladin.y, 16, SH.color, 80);
-    particles.push({ ring: true, x: paladin.x, y: paladin.y, r: 6, max: 0.35, life: 0.35, color: SH.color });
+    burst(paladin.x, paladin.y, 16, SH.light, 80);
+    particles.push({ ring: true, x: paladin.x, y: paladin.y, r: 6, max: 0.35, life: 0.35, color: SH.light });
     addText(paladin.x, paladin.y - 20, 'Protégé !', SH.light, 0.9);
     shake = Math.max(shake, 2);
     return true;
@@ -602,7 +606,8 @@ function hurtPaladin() {
   burst(paladin.x, paladin.y, 10, COL.heart, 70);
   if (hearts <= 0) {
     gameOver = true; gameOverTime = 0;
-    burst(paladin.x, paladin.y, 30, COL.paladin, 110);
+    burst(paladin.x, paladin.y, 30, PAL.a, 110);
+    burst(paladin.x, paladin.y, 12, PAL.g, 80);
     endRun();
   }
   return true;
@@ -674,43 +679,79 @@ function aimPreview(dx, dy) {
   return pts;
 }
 
+// ---------- outils de dessin au pixel ----------
+function blit(cv, x, y) { ctx.drawImage(cv, Math.round(x - cv.width / 2), Math.round(y - cv.height / 2)); }
+function pxDisc(cx, cy, r) {
+  const x0 = Math.round(cx), y0 = Math.round(cy), R = Math.round(r);
+  for (let dy = -R; dy <= R; dy++) {
+    const hw = Math.floor(Math.sqrt(R * R - dy * dy) + 0.3);
+    ctx.fillRect(x0 - hw, y0 + dy, hw * 2 + 1, 1);
+  }
+}
+function pxRing(cx, cy, r) {
+  const n = Math.max(12, Math.round(Math.PI * 2 * r));
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    ctx.fillRect(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r), 1, 1);
+  }
+}
+function pxRect(x, y, w, h) { ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); }
+
 // ---------- dessin ----------
 function draw() {
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = '#07060d';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  const sx = (Math.random() - 0.5) * shake * 2, sy = (Math.random() - 0.5) * shake * 2;
-  ctx.setTransform(scale * dpr, 0, 0, scale * dpr, (offX + sx * scale) * dpr, (offY + sy * scale) * dpr);
+  sctx.setTransform(1, 0, 0, 1, 0, 0);
+  sctx.fillStyle = COL.letterbox;
+  sctx.fillRect(0, 0, canvas.width, canvas.height);
+  sctx.imageSmoothingEnabled = false;
 
-  if (screen === 'armory') { drawArmory(); return; }
-  if (screen === 'bestiary') { drawBestiary(); return; }
+  if (screen === 'game') {
+    ctx = lctx;
+    lctx.setTransform(1, 0, 0, 1, 0, 0);
+    lctx.imageSmoothingEnabled = false;
+    drawWorld();
+    // le monde en pixel art, agrandi sans lissage (et secoué au pixel près)
+    const sx = Math.round((Math.random() - 0.5) * shake * 2), sy = Math.round((Math.random() - 0.5) * shake * 2);
+    sctx.drawImage(low, offXd + sx * pxScale, offYd + sy * pxScale, W * pxScale, H * pxScale);
+  }
 
-  // salle (les briques et les torches défilent pendant la montée)
-  ctx.fillStyle = COL.bg; ctx.fillRect(0, 0, W, H);
-  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
-  ctx.fillStyle = COL.brick;
-  const s16 = scroll % 32;
-  for (let y = -32; y < H; y += 16) {
-    const row = (y + 32) / 16;
-    for (let x = row % 2 ? -8 : 0; x < W; x += 16) ctx.fillRect(x + 1, y + s16 + 1, 14, 14);
+  // couche du dessus : textes nets, interface, menus
+  ctx = sctx;
+  sctx.setTransform(pxScale, 0, 0, pxScale, offXd, offYd);
+  sctx.imageSmoothingEnabled = false;
+  if (screen === 'armory') drawArmory();
+  else if (screen === 'bestiary') drawBestiary();
+  else {
+    drawTexts();
+    drawHud();
+    if (gameOver) drawGameOver();
   }
-  ctx.restore();
-  ctx.fillStyle = 'rgba(13,11,26,0.75)'; ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = COL.wall;
-  ctx.fillRect(0, 0, WALL, H); ctx.fillRect(W - WALL, 0, WALL, H);
-  ctx.fillRect(0, 0, W, WALL); ctx.fillRect(0, H - WALL, W, WALL);
-  for (const [tx, by] of [[WALL + 2, 90], [W - WALL - 2, 90], [WALL + 2, 220], [W - WALL - 2, 220]]) {
-    const ty = ((by + scroll) % (H + 40)) - 20;
-    const f = 0.8 + Math.sin(time * 9 + tx + by) * 0.1 + Math.random() * 0.08;
-    const g = ctx.createRadialGradient(tx, ty, 0, tx, ty, 40 * f);
-    g.addColorStop(0, 'rgba(255,154,60,0.22)'); g.addColorStop(1, 'rgba(255,154,60,0)');
-    ctx.fillStyle = g; ctx.fillRect(tx - 45, ty - 45, 90, 90);
-    ctx.fillStyle = COL.torch; ctx.fillRect(tx - 1.5, ty - 3 * f, 3, 3 * f);
-  }
-  // limite de la zone du paladin
-  ctx.strokeStyle = 'rgba(154,166,208,0.08)'; ctx.setLineDash([3, 4]);
-  ctx.beginPath(); ctx.moveTo(WALL, CFG.moveZoneTop - CFG.paladinR); ctx.lineTo(W - WALL, CFG.moveZoneTop - CFG.paladinR); ctx.stroke();
-  ctx.setLineDash([]);
+}
+
+function drawWorld() {
+  // fond de la tour (défile pendant la montée)
+  const off = Math.floor(scroll % H);
+  ctx.drawImage(bgCanvas, 0, off - H);
+  ctx.drawImage(bgCanvas, 0, off);
+  // plafond et sol
+  ctx.fillStyle = PAL.k; pxRect(0, 0, W, WALL); pxRect(0, H - WALL, W, WALL);
+  ctx.fillStyle = PAL.m; pxRect(0, 1, W, WALL - 2); pxRect(0, H - WALL + 1, W, WALL - 1);
+  ctx.fillStyle = PAL.s; pxRect(0, H - WALL + 1, W, 1);
+  ctx.fillStyle = PAL.n; pxRect(0, WALL - 2, W, 1);
+
+  // torches et leur lueur
+  [[WALL + 3, 90], [W - WALL - 3, 90], [WALL + 3, 220], [W - WALL - 3, 220]].forEach(([tx, by], i) => {
+    const ty = Math.round(((by + scroll) % (H + 40)) - 20);
+    const f = 0.85 + Math.sin(time * 9 + i * 2) * 0.08 + Math.random() * 0.05;
+    const g = ctx.createRadialGradient(tx, ty, 0, tx, ty, 38 * f);
+    g.addColorStop(0, 'rgba(255,154,60,0.20)'); g.addColorStop(1, 'rgba(255,154,60,0)');
+    ctx.fillStyle = g; ctx.fillRect(tx - 42, ty - 42, 84, 84);
+    blit(getSprite('torch' + (fi(time * 6 + i, 2)), SPR.torch[fi(time * 6 + i, 2)]), tx, ty);
+  });
+
+  // limite de la zone du paladin (pointillés discrets)
+  ctx.fillStyle = 'rgba(154,166,208,0.10)';
+  const ly = Math.round(CFG.moveZoneTop - CFG.paladinR);
+  for (let x = WALL + 2; x < W - WALL; x += 6) ctx.fillRect(x, ly, 3, 1);
 
   // piliers (pendant la montée : les anciens descendent, les nouveaux arrivent d'en haut)
   if (phase === 'climb') {
@@ -719,14 +760,15 @@ function draw() {
     for (const p of pillars) drawPillar(p, -(1 - t) * H);
   } else for (const p of pillars) drawPillar(p, 0);
 
-  // monstres
   for (const m of monsters) drawMonster(m);
 
-  // flèches
-  ctx.strokeStyle = COL.arrow; ctx.lineWidth = 1.5;
+  // flèches : pointe claire, hampe, empennage rouge
   for (const a of arrows) {
-    const d = Math.hypot(a.vx, a.vy);
-    ctx.beginPath(); ctx.moveTo(a.x - a.vx / d * 5, a.y - a.vy / d * 5); ctx.lineTo(a.x, a.y); ctx.stroke();
+    const d = Math.hypot(a.vx, a.vy), ux = a.vx / d, uy = a.vy / d;
+    for (let i = 0; i < 6; i++) {
+      ctx.fillStyle = i === 0 ? PAL.A : i >= 4 ? PAL.R : PAL.a;
+      ctx.fillRect(Math.round(a.x - ux * i), Math.round(a.y - uy * i), 1, 1);
+    }
   }
 
   // visée
@@ -734,100 +776,148 @@ function draw() {
     const len = Math.hypot(input.aimX, input.aimY);
     if (len >= 3) {
       const ok = len >= CFG.minDrag;
-      ctx.fillStyle = ok ? SH.color : 'rgba(201,195,230,0.3)';
-      ctx.globalAlpha = ok ? 0.75 : 1;
-      for (const p of aimPreview(input.aimX / len, input.aimY / len)) ctx.fillRect(p.x - 1, p.y - 1, 2, 2);
+      ctx.fillStyle = ok ? SH.light : 'rgba(201,195,230,0.35)';
+      aimPreview(input.aimX / len, input.aimY / len).forEach((p, i) => {
+        ctx.globalAlpha = ok ? Math.max(0.25, 1 - i / 26) : 1;
+        ctx.fillRect(Math.round(p.x), Math.round(p.y), 1, 1);
+      });
       ctx.globalAlpha = 1;
     }
   }
 
-  // traînée + bouclier en vol
+  // traînée + bouclier en vol (il tourne : face, trois-quarts, tranche)
   if (shield.state !== 'held') {
+    const n = shield.trail.length;
     shield.trail.forEach((p, i) => {
-      ctx.globalAlpha = (i / shield.trail.length) * 0.45; ctx.fillStyle = SH.color;
-      circle(p.x, p.y, SH.r * (0.4 + 0.6 * i / shield.trail.length));
+      ctx.globalAlpha = (i / n) * 0.45; ctx.fillStyle = SH.color;
+      pxDisc(p.x, p.y, Math.max(1, SH.r * (0.3 + 0.5 * i / n)));
     });
     ctx.globalAlpha = 1;
-    drawShield(shield.x, shield.y, time * (shield.state === 'recall' ? -25 : 18), SH, SH.r);
+    const fr = fi(time * 20, 4);
+    blit(shieldSprite(SH.id, SH.r, fr), shield.x, shield.y);
   }
 
-  // paladin (clignote pendant l'invincibilité)
-  const blink = invuln > 0 && Math.floor(time * 16) % 2 === 0;
-  if (!gameOver && !blink) {
-    if (ward && shield.state !== 'held') { // aura du Sanctuaire
-      ctx.strokeStyle = SH.color; ctx.globalAlpha = 0.45 + Math.sin(time * 8) * 0.2; ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.arc(paladin.x, paladin.y - 2, 11, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
-    }
-    ctx.fillStyle = hurtFlash > 0 ? COL.monster : COL.paladinDark;
-    ctx.fillRect(paladin.x - 6, paladin.y - 2, 12, 9);
-    ctx.fillStyle = hurtFlash > 0 ? '#ff8080' : COL.paladin;
-    circle(paladin.x, paladin.y - 4, 5);
-    ctx.fillStyle = '#2a2d45'; ctx.fillRect(paladin.x - 3, paladin.y - 5, 6, 1.5); // visière
-    if (shield.state === 'held') { const h = shieldHandPos(); drawShield(h.x, h.y, 0, SH, SH.r); }
-  }
+  drawPaladin();
 
   // âmes qui volent
   for (const w of wisps) {
-    ctx.fillStyle = COL.soul; ctx.globalAlpha = 0.35; circle(w.x, w.y, 3.5);
-    ctx.globalAlpha = 1; circle(w.x, w.y, 1.6);
+    ctx.globalAlpha = 0.3; ctx.fillStyle = COL.soul; pxDisc(w.x, w.y, w.rare ? 4 : 3);
+    ctx.globalAlpha = 1; blit(getSprite('wisp', SPR.wisp), w.x, w.y);
   }
 
-  // effets
   drawParticles();
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  for (const t of texts) {
-    ctx.globalAlpha = Math.min(1, t.life * 2); ctx.fillStyle = t.color;
-    ctx.font = `bold ${Math.round(9 * t.size)}px system-ui, sans-serif`;
-    ctx.fillText(t.str, t.x, t.y);
-  }
-  ctx.globalAlpha = 1;
 
   // voile rouge quand on est touché
-  if (hurtFlash > 0) { ctx.fillStyle = `rgba(229,57,74,${hurtFlash * 0.5})`; ctx.fillRect(0, 0, W, H); }
+  if (hurtFlash > 0) { ctx.fillStyle = `rgba(229,57,74,${hurtFlash * 0.45})`; ctx.fillRect(0, 0, W, H); }
+}
 
-  drawHud();
-  if (gameOver) drawGameOver();
+function drawPaladin() {
+  if (gameOver) return;
+  if (invuln > 0 && fi(time * 16, 2) === 0) return; // clignote
+  if (ward && shield.state !== 'held') { // aura du Sanctuaire
+    ctx.fillStyle = SH.light; ctx.globalAlpha = 0.5 + Math.sin(time * 8) * 0.25;
+    pxRing(paladin.x, paladin.y - 1, 11); ctx.globalAlpha = 1;
+  }
+  // ombre au sol
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'; pxRect(paladin.x - 5, paladin.y + 7, 10, 2);
+  const fr = fi(time * 2, 2);
+  const solid = hurtFlash > 0 ? '#ff8080' : null;
+  blit(getSprite('paladin' + fr, SPR.paladin[fr], null, solid), paladin.x, paladin.y - 1);
+  if (shield.state === 'held') { const h = shieldHandPos(); blit(shieldSprite(SH.id, SH.r, 0), h.x, h.y); }
+}
+
+// m.sil : couleur unie (silhouette du bestiaire)
+function drawMonster(m) {
+  const id = beastId(m), ramp = MONSTER_RAMPS[id];
+  const solid = m.sil || (m.flash > 0 ? '#ffffff' : null);
+  let oy = 0;
+  if (!m.sil) {
+    if (m.type === 'grunt' || m.type === 'brute') oy = fi(time * 4 + m.phase, 2);
+    else if (m.type === 'archer') oy = fi(time * 2 + m.phase, 2);
+  }
+  if (m.rare && !m.sil) { // halo des rares
+    ctx.globalAlpha = 0.16 + Math.sin(time * 5 + m.phase) * 0.07; ctx.fillStyle = ramp[2];
+    pxDisc(m.x, m.y, m.r + 4); ctx.globalAlpha = 1;
+  }
+  if (!m.sil) { ctx.fillStyle = 'rgba(0,0,0,0.3)'; pxRect(m.x - m.r + 2, m.y + m.r - 1, m.r * 2 - 4, 2); } // ombre
+  const gf = m.type === 'grunt' && !m.sil ? fi(time * 3 + m.phase, 2) : 0;
+  const over = m.type === 'charger' && m.mode === 'wind' && !solid ? { w: PAL.g } : null;
+  const cv = getSprite(id + gf, SPR[m.type][gf], ramp, solid, over);
+  if (m.type === 'charger' && m.mode === 'dash' && !m.sil) { // image rémanente
+    ctx.globalAlpha = 0.35; blit(cv, m.x - m.dvx * 0.06, m.y - m.dvy * 0.06); ctx.globalAlpha = 1;
+  }
+  blit(cv, m.x, m.y + oy);
+  if (m.type === 'archer') {
+    const bf = m.aim > 0.4 ? 1 : 0;
+    blit(getSprite('bow' + bf, SPR.bow[bf], null, solid), m.x, m.y + m.r + 1 + oy);
+  }
+  // points de vie restants (au-delà d'un)
+  if (!m.sil && m.hp > 1) {
+    ctx.fillStyle = ramp[2];
+    for (let i = 0; i < m.hp; i++) ctx.fillRect(Math.round(m.x - m.hp + i * 2), Math.round(m.y - m.r - 3), 1, 1);
+  }
+}
+
+function drawPillar(p, dy) {
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'; pxRect(p.x + 2, p.y + dy + p.h, p.w, 3); // ombre portée
+  ctx.drawImage(pillarSprite(p.w, p.h), Math.round(p.x), Math.round(p.y + dy));
 }
 
 function drawParticles() {
   for (const p of particles) {
-    ctx.globalAlpha = Math.max(0, p.life / p.max);
-    if (p.ring) { ctx.strokeStyle = p.color; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.stroke(); }
-    else { ctx.fillStyle = p.color; ctx.fillRect(p.x - 1, p.y - 1, 2, 2); }
+    ctx.globalAlpha = Math.max(0, p.life / p.max); ctx.fillStyle = p.color;
+    if (p.ring) pxRing(p.x, p.y, p.r);
+    else ctx.fillRect(Math.round(p.x), Math.round(p.y), 1, 1);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawTexts() {
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const t of texts) {
+    ctx.globalAlpha = Math.min(1, t.life * 2);
+    ctx.font = `bold ${Math.round(9 * t.size)}px ${FONT}`;
+    ctx.fillStyle = PAL.k; ctx.fillText(t.str, t.x + 0.6, t.y + 0.6); // petite ombre
+    ctx.fillStyle = t.color; ctx.fillText(t.str, t.x, t.y);
   }
   ctx.globalAlpha = 1;
 }
 
 function drawHud() {
   ctx.textBaseline = 'middle';
-  ctx.textAlign = 'left'; ctx.fillStyle = COL.text; ctx.font = 'bold 9px system-ui, sans-serif';
+  ctx.textAlign = 'left'; ctx.fillStyle = COL.text; ctx.font = `bold 9px ${FONT}`;
   ctx.fillText('Étage ' + floor, WALL + 4, WALL + 9);
   if (save.bestFloor > 0) {
-    ctx.font = '7px system-ui, sans-serif';
+    ctx.font = `7px ${FONT}`;
     ctx.fillStyle = floor > save.bestFloor ? COL.gold : 'rgba(201,195,230,0.55)';
     ctx.fillText('Record ' + Math.max(save.bestFloor, floor), WALL + 4, WALL + 19);
   }
-  for (let i = 0; i < CFG.hearts; i++) drawHeart(W - WALL - 10 - i * 12, WALL + 9, i < hearts);
+  const heartFull = getSprite('heart', SPR.heart);
+  const heartEmpty = getSprite('heart', SPR.heart, null, null, { P: PAL.s, R: PAL.m, r: PAL.n });
+  for (let i = 0; i < CFG.hearts; i++) blit(i < hearts ? heartFull : heartEmpty, W - WALL - 10 - i * 10, WALL + 9);
   // âmes de la partie
-  ctx.fillStyle = COL.soul; circle(SOUL_HUD.x, SOUL_HUD.y, 2);
-  ctx.textAlign = 'left'; ctx.font = 'bold 7px system-ui, sans-serif';
+  blit(getSprite('soul', SPR.soul), SOUL_HUD.x, SOUL_HUD.y);
+  ctx.fillStyle = COL.soulLight; ctx.textAlign = 'left'; ctx.font = `bold 7px ${FONT}`;
   ctx.fillText(String(runSouls), SOUL_HUD.x + 5, SOUL_HUD.y + 0.5);
   // jauge de l'étage : monstres restants
   if (phase === 'fight') {
-    const bw = 60, bx = W / 2 - bw / 2, by = WALL + 6;
-    ctx.fillStyle = COL.heartEmpty; ctx.fillRect(bx, by, bw, 4);
-    ctx.fillStyle = COL.gold; ctx.fillRect(bx, by, bw * (floorKills / rules.quota), 4);
+    const bw = 60, bx = Math.round(W / 2 - bw / 2), by = WALL + 6;
+    ctx.fillStyle = PAL.k; ctx.fillRect(bx - 1, by - 1, bw + 2, 5);
+    ctx.fillStyle = PAL.m; ctx.fillRect(bx, by, bw, 3);
+    ctx.fillStyle = PAL.g; ctx.fillRect(bx, by, Math.round(bw * (floorKills / rules.quota)), 3);
+    ctx.fillStyle = PAL.G; ctx.fillRect(bx, by, Math.round(bw * (floorKills / rules.quota)), 1);
   }
   // bannière « Étage N »
   if (bannerTime > 0 && !gameOver) {
     const a = Math.min(1, bannerTime * 2, (CFG.floorBanner - bannerTime) * 4);
     ctx.globalAlpha = a; ctx.textAlign = 'center';
-    ctx.fillStyle = COL.goldLight; ctx.font = 'bold 18px system-ui, sans-serif';
-    ctx.fillText('Étage ' + floor, W / 2, H * 0.3);
+    ctx.font = `bold 20px ${FONT_TITLE}`;
+    ctx.fillStyle = PAL.k; ctx.fillText('Étage ' + floor, W / 2 + 1, H * 0.3 + 1);
+    ctx.fillStyle = COL.goldLight; ctx.fillText('Étage ' + floor, W / 2, H * 0.3);
     ctx.globalAlpha = 1;
   }
   // aides du tutoriel
-  ctx.textAlign = 'center'; ctx.font = '7px system-ui, sans-serif'; ctx.fillStyle = 'rgba(201,195,230,0.75)';
+  ctx.textAlign = 'center'; ctx.font = `7px ${FONT}`; ctx.fillStyle = 'rgba(201,195,230,0.8)';
   if (!gameOver && phase === 'fight') {
     if (shield.state === 'held' && throws < 2) ctx.fillText('Tire le doigt vers le bas, puis lâche', W / 2, H - WALL - 6);
     else if (shield.state === 'flying' && recalls < 2) ctx.fillText('Glisse pour bouger · Tape pour rappeler', W / 2, H - WALL - 6);
@@ -835,69 +925,26 @@ function drawHud() {
   }
 }
 
-function drawPillar(p, dy) {
-  ctx.fillStyle = COL.pillar; ctx.fillRect(p.x, p.y + dy, p.w, p.h);
-  ctx.fillStyle = COL.pillarTop; ctx.fillRect(p.x, p.y + dy, p.w, 3);
-  ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(p.x, p.y + dy + p.h, p.w, 3); // ombre
-}
-
-// m.sil : couleur unie (silhouette du bestiaire)
-function drawMonster(m) {
-  const pal = MONSTER_COL[beastId(m)];
-  if (m.rare && !m.sil) { // halo des rares
-    ctx.globalAlpha = 0.18 + Math.sin(time * 5 + m.phase) * 0.08; ctx.fillStyle = pal.body;
-    circle(m.x, m.y, m.r + 5); ctx.globalAlpha = 1;
-  }
-  if (m.type === 'archer') { drawArcher(m, pal); return; }
-  if (m.type === 'charger') { drawCharger(m, pal); return; }
-  ctx.fillStyle = m.sil || (m.flash > 0 ? '#ffffff' : pal.body);
-  circle(m.x, m.y, m.r);
-  if (m.sil) return;
-  if (m.maxHp > 1 && m.hp > 1) { ctx.strokeStyle = pal.dark; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(m.x, m.y, m.r - 1, 0, 7); ctx.stroke(); }
-  ctx.fillStyle = COL.eye;
-  ctx.fillRect(m.x - m.r * 0.45 - 1, m.y - 1, 2, 2); ctx.fillRect(m.x + m.r * 0.45 - 1, m.y - 1, 2, 2);
-}
-
-function drawArcher(m, pal) {
-  ctx.fillStyle = m.sil || (m.flash > 0 ? '#ffffff' : pal.body);
-  // corps en losange
-  ctx.beginPath(); ctx.moveTo(m.x, m.y - m.r); ctx.lineTo(m.x + m.r, m.y); ctx.lineTo(m.x, m.y + m.r); ctx.lineTo(m.x - m.r, m.y); ctx.closePath(); ctx.fill();
-  if (m.sil) return;
-  ctx.fillStyle = COL.eye; ctx.fillRect(m.x - 3, m.y - 1, 2, 2); ctx.fillRect(m.x + 1, m.y - 1, 2, 2);
-  // arc qui se tend avant le tir
-  ctx.strokeStyle = m.aim > 0 ? COL.goldLight : pal.dark; ctx.lineWidth = 1.2;
-  ctx.beginPath(); ctx.arc(m.x, m.y + m.r - 1, 5, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
-  if (m.aim > 0) {
-    ctx.fillStyle = `rgba(255,240,176,${m.aim})`; circle(m.x, m.y + m.r + 3, 1.5);
-  }
-}
-
-function drawCharger(m, pal) {
-  // triangle pointé vers le paladin, plus vif quand il charge
-  const ang = m.mode === 'dash' ? Math.atan2(m.dvy, m.dvx) : Math.atan2(paladin.y - m.y, paladin.x - m.x);
-  ctx.save(); ctx.translate(m.x, m.y); ctx.rotate(ang);
-  ctx.fillStyle = m.sil || (m.flash > 0 ? '#ffffff' : (m.mode === 'walk' ? pal.dark : pal.body));
-  ctx.beginPath(); ctx.moveTo(m.r + 2, 0); ctx.lineTo(-m.r, -m.r); ctx.lineTo(-m.r + 3, 0); ctx.lineTo(-m.r, m.r); ctx.closePath(); ctx.fill();
-  ctx.restore();
-  if (m.sil) return;
-  ctx.fillStyle = m.mode === 'wind' ? COL.goldLight : COL.eye;
-  ctx.fillRect(m.x - 1, m.y - 1, 2, 2);
-  if (m.mode === 'dash') { ctx.fillStyle = 'rgba(255,122,60,0.35)'; circle(m.x - m.dvx * 0.06, m.y - m.dvy * 0.06, m.r * 0.8); }
-}
-
-function drawHeart(x, y, full) {
-  ctx.fillStyle = full ? COL.heart : COL.heartEmpty;
-  circle(x - 2, y - 1.5, 2.6); circle(x + 2, y - 1.5, 2.6);
-  ctx.beginPath(); ctx.moveTo(x - 4.6, y - 0.5); ctx.lineTo(x + 4.6, y - 0.5); ctx.lineTo(x, y + 4.5); ctx.closePath(); ctx.fill();
+function drawPanel(r, border, thick) {
+  ctx.fillStyle = PAL.k; ctx.fillRect(r.x - 1, r.y - 1, r.w + 2, r.h + 2);
+  ctx.fillStyle = COL.panel; ctx.fillRect(r.x, r.y, r.w, r.h);
+  ctx.fillStyle = border;
+  ctx.fillRect(r.x, r.y, r.w, 1); ctx.fillRect(r.x, r.y + r.h - 1, r.w, 1);
+  ctx.fillRect(r.x, r.y, 1, r.h); ctx.fillRect(r.x + r.w - 1, r.y, 1, r.h);
+  if (thick) { ctx.fillRect(r.x + 1, r.y + 1, r.w - 2, 1); ctx.fillRect(r.x + 1, r.y + r.h - 2, r.w - 2, 1); }
 }
 
 function drawButton(r, label, main, badge) {
-  ctx.fillStyle = main ? COL.gold : COL.panel; ctx.fillRect(r.x, r.y, r.w, r.h);
-  ctx.strokeStyle = main ? COL.goldLight : COL.panelLine; ctx.lineWidth = 1; ctx.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
-  ctx.fillStyle = main ? '#1a1300' : COL.text; ctx.font = `bold ${main ? 10 : 8}px system-ui, sans-serif`;
+  if (main) {
+    ctx.fillStyle = PAL.k; ctx.fillRect(r.x - 1, r.y - 1, r.w + 2, r.h + 2);
+    ctx.fillStyle = PAL.o; ctx.fillRect(r.x, r.y, r.w, r.h);
+    ctx.fillStyle = PAL.g; ctx.fillRect(r.x, r.y, r.w, r.h - 2);
+    ctx.fillStyle = PAL.G; ctx.fillRect(r.x, r.y, r.w, 1);
+  } else drawPanel(r, PAL.s);
+  ctx.fillStyle = main ? '#1a1300' : COL.text; ctx.font = `bold ${main ? 10 : 8}px ${FONT}`;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(label, r.x + r.w / 2, r.y + r.h / 2 + 0.5);
-  if (badge) { ctx.fillStyle = COL.soul; ctx.globalAlpha = 0.7 + Math.sin(time * 6) * 0.3; circle(r.x + r.w - 3, r.y + 3, 3); ctx.globalAlpha = 1; }
+  ctx.fillText(label, r.x + r.w / 2, r.y + r.h / 2 + (main ? -0.5 : 0.5));
+  if (badge) { ctx.globalAlpha = 0.7 + Math.sin(time * 6) * 0.3; blit(getSprite('soul', SPR.soul), r.x + r.w - 3, r.y + 2); ctx.globalAlpha = 1; }
 }
 
 function drawGameOver() {
@@ -905,7 +952,7 @@ function drawGameOver() {
   if (gameOverTime < 0.4 || !lastRun) return;
   const cy = GO_Y;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillStyle = COL.heart; ctx.font = 'bold 15px system-ui, sans-serif';
+  ctx.fillStyle = COL.heart; ctx.font = `bold 16px ${FONT_TITLE}`;
   ctx.fillText('Tombé au combat', W / 2, cy);
 
   // grand chiffre : l'étage atteint (apparaît avec un petit rebond)
@@ -913,30 +960,30 @@ function drawGameOver() {
   const s = 1 + (1 - pop) * 0.6;
   ctx.save(); ctx.translate(W / 2, cy + 40); ctx.scale(s, s);
   ctx.globalAlpha = pop;
-  ctx.fillStyle = COL.text; ctx.font = '8px system-ui, sans-serif';
+  ctx.fillStyle = COL.text; ctx.font = `8px ${FONT}`;
   ctx.fillText('ÉTAGE ATTEINT', 0, -16);
-  ctx.fillStyle = COL.goldLight; ctx.font = 'bold 30px system-ui, sans-serif';
+  ctx.fillStyle = COL.goldLight; ctx.font = `bold 30px ${FONT_TITLE}`;
   ctx.fillText(String(lastRun.floor), 0, 6);
   ctx.restore(); ctx.globalAlpha = 1;
 
   if (lastRun.newRecord && gameOverTime > 0.7) {
     if (!recordBurstDone) { recordBurstDone = true; burst(W / 2, cy + 46, 30, COL.gold, 120); shake = Math.max(shake, 3); }
     ctx.globalAlpha = 0.75 + Math.sin(time * 6) * 0.25;
-    ctx.fillStyle = COL.gold; ctx.font = 'bold 11px system-ui, sans-serif';
+    ctx.fillStyle = COL.gold; ctx.font = `bold 11px ${FONT}`;
     ctx.fillText(lastRun.prevBest > 0 ? 'Nouveau record !' : 'Premier record !', W / 2, cy + 72);
     ctx.globalAlpha = 1;
   } else if (!lastRun.newRecord) {
-    ctx.fillStyle = 'rgba(201,195,230,0.7)'; ctx.font = '9px system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(201,195,230,0.7)'; ctx.font = `9px ${FONT}`;
     const gap = save.bestFloor - lastRun.floor;
     ctx.fillText('Record : étage ' + save.bestFloor + (gap > 0 ? '  (encore ' + gap + ')' : ''), W / 2, cy + 72);
   }
 
   // détails
-  ctx.fillStyle = COL.text; ctx.font = '9px system-ui, sans-serif';
+  ctx.fillStyle = COL.text; ctx.font = `9px ${FONT}`;
   ctx.fillText('Monstres vaincus : ' + lastRun.kills + (lastRun.bestKillsBeaten ? '  ★' : ''), W / 2, cy + 94);
-  ctx.fillStyle = COL.soul; ctx.font = 'bold 9px system-ui, sans-serif';
+  ctx.fillStyle = COL.soulLight; ctx.font = `bold 9px ${FONT}`;
   ctx.fillText('+' + lastRun.souls + ' âmes  (total ' + save.souls + ')', W / 2, cy + 110);
-  ctx.fillStyle = 'rgba(201,195,230,0.55)'; ctx.font = '7px system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(201,195,230,0.55)'; ctx.font = `7px ${FONT}`;
   ctx.fillText('Meilleur total : ' + save.bestKills + ' · Parties : ' + save.runs, W / 2, cy + 124);
 
   drawParticles(); // les étincelles du record par-dessus le voile
@@ -948,103 +995,93 @@ function drawGameOver() {
   }
 }
 
-function drawBestiary() {
-  ctx.fillStyle = COL.bg; ctx.fillRect(0, 0, W, H);
+function drawMenuBackground(title) {
+  ctx.fillStyle = PAL.k; ctx.fillRect(0, 0, W, H);
+  ctx.globalAlpha = 0.35; ctx.drawImage(bgCanvas, 0, 0); ctx.globalAlpha = 1;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillStyle = COL.goldLight; ctx.font = 'bold 14px system-ui, sans-serif';
-  ctx.fillText('Bestiaire', W / 2, 16);
+  ctx.font = `bold 15px ${FONT_TITLE}`;
+  ctx.fillStyle = PAL.k; ctx.fillText(title, W / 2 + 1, 17);
+  ctx.fillStyle = COL.goldLight; ctx.fillText(title, W / 2, 16);
+}
+
+function drawBestiary() {
+  drawMenuBackground('Bestiaire');
   const found = BESTIARY.filter((b) => (save.bestiary[b.id] || {}).kills > 0).length;
-  ctx.fillStyle = COL.text; ctx.font = '8px system-ui, sans-serif';
+  ctx.fillStyle = COL.text; ctx.font = `8px ${FONT}`;
   ctx.fillText(found + ' / ' + BESTIARY.length + ' vaincus', W / 2, 30);
 
   BESTIARY.forEach((b, i) => {
     const r = beastCardRect(i), e = save.bestiary[b.id] || { seen: false, kills: 0 };
-    const pal = MONSTER_COL[b.id];
-    ctx.fillStyle = COL.panel; ctx.fillRect(r.x, r.y, r.w, r.h);
-    ctx.strokeStyle = beastSel === b.id ? COL.gold : (b.rare && e.kills ? pal.body : COL.panelLine);
-    ctx.lineWidth = beastSel === b.id ? 1.5 : 1; ctx.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
+    drawPanel(r, beastSel === b.id ? PAL.g : (b.rare && e.kills ? beastLight(b.id) : PAL.m), beastSel === b.id);
     // le monstre (silhouette tant qu'il n'est pas vaincu)
-    const size = b.type === 'brute' ? 10 : b.type === 'charger' ? 7 : 8;
-    const fake = { type: b.type, rare: b.rare, x: r.x + r.w / 2, y: r.y + 17, r: size, hp: 1, maxHp: 1,
-      flash: 0, aim: 0, mode: 'walk', dvx: 0, dvy: 0, phase: i,
+    const fake = { type: b.type, rare: b.rare, x: r.x + r.w / 2, y: r.y + 17, r: b.type === 'brute' ? 10 : b.type === 'charger' ? 6 : 7,
+      hp: 1, maxHp: 1, flash: 0, aim: 0, mode: 'walk', dvx: 0, dvy: 0, phase: i,
       sil: e.kills > 0 ? null : (e.seen ? '#3a3360' : '#221e3a') };
     drawMonster(fake);
-    ctx.textAlign = 'center';
-    ctx.fillStyle = e.kills > 0 ? (b.rare ? pal.body : COL.goldLight) : e.seen ? COL.text : 'rgba(201,195,230,0.35)';
-    ctx.font = 'bold 6.5px system-ui, sans-serif';
-    ctx.fillText(e.seen || e.kills ? b.name : '???', r.x + r.w / 2, r.y + 34);
-    ctx.fillStyle = 'rgba(201,195,230,0.6)'; ctx.font = '6px system-ui, sans-serif';
-    ctx.fillText(e.kills > 0 ? 'Vaincus : ' + e.kills : e.seen ? 'Aperçu' : (b.rare ? 'Variante rare' : 'Inconnu'), r.x + r.w / 2, r.y + 43);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = e.kills > 0 ? (b.rare ? beastLight(b.id) : COL.goldLight) : e.seen ? COL.text : 'rgba(201,195,230,0.35)';
+    ctx.font = `bold 6.5px ${FONT}`;
+    ctx.fillText(e.seen || e.kills ? b.name : '???', r.x + r.w / 2, r.y + 35);
+    ctx.fillStyle = 'rgba(201,195,230,0.6)'; ctx.font = `6px ${FONT}`;
+    ctx.fillText(e.kills > 0 ? 'Vaincus : ' + e.kills : e.seen ? 'Aperçu' : (b.rare ? 'Variante rare' : 'Inconnu'), r.x + r.w / 2, r.y + 44);
   });
 
   // détail de la fiche touchée
+  ctx.textAlign = 'center'; ctx.font = `7px ${FONT}`;
   if (beastSel) {
     const b = beastInfo(beastSel), e = save.bestiary[b.id] || { seen: false, kills: 0 };
-    ctx.textAlign = 'center'; ctx.fillStyle = COL.text; ctx.font = '7px system-ui, sans-serif';
+    ctx.fillStyle = COL.text;
     if (e.kills > 0) { ctx.fillText(b.desc[0], W / 2, H - 56); ctx.fillText(b.desc[1], W / 2, H - 46); }
     else ctx.fillText(e.seen ? 'Bats-le une fois pour en savoir plus.' : 'Pas encore rencontré.', W / 2, H - 51);
   } else {
-    ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(201,195,230,0.5)'; ctx.font = '7px system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(201,195,230,0.5)';
     ctx.fillText('Touche une fiche pour la lire', W / 2, H - 51);
   }
   drawButton(BTN_BACK, 'Retour', false);
 }
 
 function drawArmory() {
-  ctx.fillStyle = COL.bg; ctx.fillRect(0, 0, W, H);
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillStyle = COL.goldLight; ctx.font = 'bold 14px system-ui, sans-serif';
-  ctx.fillText('Armurerie', W / 2, 18);
-  ctx.fillStyle = COL.soul; ctx.font = 'bold 9px system-ui, sans-serif';
-  ctx.fillText(save.souls + ' âmes', W / 2, 33);
+  drawMenuBackground('Armurerie');
+  blit(getSprite('soul', SPR.soul), W / 2 - 18, 32);
+  ctx.textAlign = 'left'; ctx.fillStyle = COL.soulLight; ctx.font = `bold 9px ${FONT}`;
+  ctx.fillText(save.souls + ' âmes', W / 2 - 12, 32.5);
 
   SHIELDS.forEach((s, i) => {
     const r = cardRect(i);
     const owned = save.owned.includes(s.id), equipped = save.equipped === s.id;
     const affordable = !owned && save.souls >= s.cost;
-    ctx.fillStyle = COL.panel; ctx.fillRect(r.x, r.y, r.w, r.h);
-    ctx.strokeStyle = equipped ? COL.gold : affordable ? COL.soul : COL.panelLine;
-    ctx.lineWidth = equipped ? 1.5 : 1; ctx.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
+    drawPanel(r, equipped ? PAL.g : affordable ? COL.soul : PAL.m, equipped);
 
     ctx.globalAlpha = owned || affordable ? 1 : 0.45;
-    drawShield(r.x + 20, r.y + r.h / 2, owned ? 0 : time * 0.6, s, 10);
+    blit(shieldSprite(s.id, 9, owned ? 0 : fi(time * 4, 4)), r.x + 20, r.y + r.h / 2);
     ctx.globalAlpha = 1;
 
-    ctx.textAlign = 'left';
-    ctx.fillStyle = owned ? COL.goldLight : COL.text; ctx.font = 'bold 8px system-ui, sans-serif';
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = owned ? COL.goldLight : COL.text; ctx.font = `bold 8px ${FONT}`;
     ctx.fillText(s.name, r.x + 38, r.y + 11);
-    ctx.fillStyle = 'rgba(201,195,230,0.75)'; ctx.font = '6.5px system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(201,195,230,0.75)'; ctx.font = `6.5px ${FONT}`;
     ctx.fillText(s.desc[0], r.x + 38, r.y + 23);
     ctx.fillText(s.desc[1], r.x + 38, r.y + 31);
 
     let status, color;
     if (equipped) { status = 'Équipé'; color = COL.gold; }
     else if (owned) { status = 'Toucher pour équiper'; color = COL.text; }
-    else { status = s.cost + ' âmes'; color = affordable ? COL.soul : COL.heart; }
-    ctx.fillStyle = color; ctx.font = 'bold 7px system-ui, sans-serif';
+    else { status = s.cost + ' âmes'; color = affordable ? COL.soulLight : COL.heart; }
+    ctx.fillStyle = color; ctx.font = `bold 7px ${FONT}`;
     ctx.fillText(status, r.x + 38, r.y + 43);
   });
 
   drawParticles();
   if (armoryMsg) {
     ctx.globalAlpha = Math.min(1, armoryMsg.life * 2); ctx.textAlign = 'center';
-    ctx.fillStyle = armoryMsg.color; ctx.font = 'bold 8px system-ui, sans-serif';
+    ctx.fillStyle = armoryMsg.color; ctx.font = `bold 8px ${FONT}`;
     ctx.fillText(armoryMsg.str, W / 2, H - 46);
     ctx.globalAlpha = 1;
   }
   drawButton(BTN_BACK, 'Retour', false);
 }
 
-function drawShield(x, y, angle, s, r) {
-  ctx.save(); ctx.translate(x, y); ctx.rotate(angle);
-  ctx.fillStyle = s.color; circle(0, 0, r);
-  ctx.fillStyle = s.light;
-  const k = r - 1.5;
-  ctx.fillRect(-1, -k, 2, k * 2); ctx.fillRect(-k, -1, k * 2, 2);
-  ctx.restore();
-}
-
-function circle(x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
+function fi(t, n) { return ((Math.floor(t) % n) + n) % n; } // indice d'image toujours positif
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 function rand(a, b) { return a + Math.random() * (b - a); }
 
@@ -1052,7 +1089,7 @@ function rand(a, b) { return a + Math.random() * (b - a); }
 resetGame();
 let last = performance.now();
 function frame(now) {
-  let dt = Math.min(0.05, (now - last) / 1000); last = now;
+  let dt = clamp((now - last) / 1000, 0, 0.05); last = now;
   time += dt;
   if (gameOver) gameOverTime += dt;
   if (freeze > 0) { freeze -= dt; dt = 0; }

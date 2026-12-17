@@ -1,8 +1,0 @@
-{
-  "name": "cendres",
-  "private": true,
-  "type": "module",
-  "scripts": {
-    "bot": "node tools/bot.mjs 2000"
-  }
-}

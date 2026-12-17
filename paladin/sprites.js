@@ -6,149 +6,222 @@
 'use strict';
 
 const PAL = {
-  k: '#0d0b1a', n: '#1d1933', m: '#2e2950', s: '#3b3563', S: '#5c5a8a',   // nuit, pierre
-  c: '#262c5e', C: '#3a4486', b: '#4a5590', a: '#9aa6d0', A: '#e8ecff',   // cape, armure
-  o: '#b5761e', g: '#f2c14e', G: '#fff0b0',                               // or
-  r: '#7a1f33', R: '#d8434b', P: '#ff9a9a',                               // danger
-  f: '#ff9a3c', y: '#ffe08a',                                             // feu
-  u: '#4fa8d8', W: '#c8f0ff',                                             // âmes
-  w: '#ffe9e0',                                                           // yeux
+  // nuit, pierre · cape, armure · or · danger · feu · âmes · yeux
+  k: '#0d0b1a', n: '#1d1933', m: '#2e2950', s: '#3b3563', S: '#5c5a8a',
+  c: '#1f2452', C: '#323d80', B: '#4c5fb0', b: '#4a5590', a: '#9aa6d0', A: '#e8ecff',
+  o: '#9c5a1c', g: '#f2c14e', G: '#fff0b0',
+  r: '#7a1f33', R: '#d8434b', P: '#ff9a9a',
+  f: '#ff9a3c', y: '#ffe08a',
+  u: '#4fa8d8', W: '#c8f0ff', w: '#ffe9e0',
 };
 
-// rampes des monstres (1 sombre, 2 moyen, 3 clair) — base et rare
+// rampes des monstres, 4 teintes : 1 ombre (vers le violet) … 4 lumière (vers le chaud)
 const MONSTER_RAMPS = {
-  grunt: ['#5a1630', '#b5333f', '#ec6a5e'],
-  grunt_rare: ['#6e6a8a', '#c9c0a8', '#f6efdc'],
-  brute: ['#3e1030', '#7a1f33', '#b5434b'],
-  brute_rare: ['#34405e', '#6f7f9c', '#b8c6dc'],
-  archer: ['#34195e', '#7a3fc0', '#b37ff0'],
-  archer_rare: ['#1e4f7a', '#4fb0e0', '#b0f0ff'],
-  charger: ['#6e2410', '#d0582a', '#ff9a4c'],
-  charger_rare: ['#7a4a10', '#e0a020', '#ffe07a'],
+  grunt: ['#4a1238', '#8e2440', '#c8423f', '#f07c5a'],
+  grunt_rare: ['#4e4a6e', '#8c8698', '#cbc3ae', '#f8f0d8'],
+  brute: ['#2e0e30', '#5e1a3a', '#93303f', '#c85a4e'],
+  brute_rare: ['#262c4e', '#4a5878', '#7f92ac', '#c4d2e0'],
+  archer: ['#22134e', '#4e2890', '#8a4ccc', '#c59af0'],
+  archer_rare: ['#14305e', '#2a70a8', '#52b4e0', '#b4f2ff'],
+  charger: ['#521630', '#9c3420', '#d8642a', '#ffae5a'],
+  charger_rare: ['#5a3210', '#a86c14', '#e6a824', '#fff08a'],
 };
-
 // rampes des boucliers (1 sombre … 4 éclat)
 const SHIELD_RAMPS = {
-  novice: ['#7a4a12', '#b5761e', '#f2c14e', '#fff0b0'],
-  geant: ['#3d4a6a', '#7c8aa8', '#b8c4d6', '#eef3ff'],
-  braise: ['#6e2410', '#c2452d', '#ff7a3c', '#ffd29c'],
-  sanctuaire: ['#1e5a5a', '#3aa8a0', '#7fe0d4', '#e0fffa'],
+  novice: ['#6a3614', '#b5761e', '#f2c14e', '#fff6c8'],
+  geant: ['#3a2e66', '#6a74a6', '#b0c0d6', '#fff8ec'],
+  braise: ['#5a1a1e', '#b83a26', '#ff7a3c', '#ffe0a8'],
+  sanctuaire: ['#183e58', '#2e9494', '#74dcc8', '#eafff4'],
 };
 
 // ---------- dessins ----------
 const SPR = {
   paladin: [
     [
-      '......gg......',
-      '.....gGg......',
-      '....kkkkkk....',
-      '...kAAaaabk...',
-      '...kAaaaabk...',
-      '...knnnnnnk...',
-      '...kaaaaabk...',
-      '....kbbbbk....',
-      '..kcAaaaabck..',
-      '.kcCAaagaabck.',
-      '.kcCaagggabck.',
-      '.kcCaaagaabck.',
-      '..kcbobbobck..',
-      '...kbbk.kbbk..',
-      '...kbak.kbak..',
-      '..kkkkk.kkkkk.',
+      '.......kk.......',
+      '......kGgk......',
+      '.....kAGgak.....',
+      '.....kAgoak.....',
+      '....kAAaabbk....',
+      '..kkkAaaabbkkk..',
+      '.kAAakkkkkkabbk.',
+      'kAAaagkCBkgabbbk',
+      'kaaggokCBkoggobk',
+      '.kookkCBCCkkook.',
+      '.kkCBCCggCCccck.',
+      '.kCBCCggggCccck.',
+      '.kCBCCCggCCccck.',
+      'kCBCCCCggCCcccck',
+      'kCCCCCCCCCccccck',
+      'kgggggoooooooook',
+      '.kkbak....kbakk.',
+      '..kkkk....kkkk..',
     ],
     [
-      '.......g......',
-      '......gGg.....',
-      '....kkkkkk....',
-      '...kAAaaabk...',
-      '...kAaaaabk...',
-      '...knnnnnnk...',
-      '...kaaaaabk...',
-      '....kbbbbk....',
-      '..kcAaaaabck..',
-      '.kcCAaagaabck.',
-      '.kcCaagggabck.',
-      '.kcCaaagaabck.',
-      '..kcbobbobck..',
-      '...kbbk.kbbk..',
-      '...kbak.kbak..',
-      '..kkkkk.kkkkk.',
+      '.......kk.......',
+      '......kgGk......',
+      '.....kAgGak.....',
+      '.....kAgoak.....',
+      '....kAAaabbk....',
+      '..kkkAaaabbkkk..',
+      '.kAAakkkkkkabbk.',
+      'kAAaagkCBkgabbbk',
+      'kaaggokCBkoggobk',
+      '.kookkCBCCkkook.',
+      '.kkCBCCggCCccck.',
+      '.kCBCCggggCccck.',
+      '.kCBCCCggCCccck.',
+      'kCBCCCCggCCcccck',
+      '.kCCCCCCCCcccck.',
+      '.kggggoooooooook',
+      '..kbak....kbakk.',
+      '..kkkk....kkkk..',
     ],
   ],
   grunt: [
     [
-      '....kkkkkk....',
-      '...k333322k...',
-      '..k33222222k..',
-      '..k3w2222w2k..',
-      '..k3wk22wk1k..',
-      '..k22222221k..',
-      '..k2kkkkk21k..',
-      '..k2wkwkw21k..',
-      '.kk2222222kkk.',
-      'k32k222221k21k',
-      'k2k12222211k1k',
-      'kk.k122211k.kk',
-      '...k11k11k....',
-      '...kkkkkkk....',
+      '.....kkkkkk.....',
+      '....k444332k....',
+      '....k443322k....',
+      '....kkk33kkk....',
+      '....kyy32yyk....',
+      '....k32kk21k....',
+      '.kkkk2wkkw1kkkk.',
+      'k4433kkkkkk3221k',
+      'k433k443332k221k',
+      'k43k44333322k21k',
+      'k32k43333222k21k',
+      'k32kk3332221kk1k',
+      'k21k.k22k21k.k1k',
+      'kwwk.k1kk1k.kwwk',
+      '.kk..kkk.kkk.kk.',
     ],
     [
-      '....kkkkkk....',
-      '...k333322k...',
-      '..k33222222k..',
-      '..k3w2222w2k..',
-      '..k3wk22wk1k..',
-      '..k22222221k..',
-      '..k2kkkkk21k..',
-      '..k2wkwkw21k..',
-      '.kk2222222kkk.',
-      '.k2k222221k1k.',
-      'k32k1222211k2k',
-      'k2kk122211kk1k',
-      'kk..k11kk11k..',
-      '....kkk.kkk...',
+      '.....kkkkkk.....',
+      '....k444332k....',
+      '....k443322k....',
+      '....kkk33kkk....',
+      '....kyy32yyk....',
+      '....k32kk21k....',
+      '.kkkk2wkkw1kkkk.',
+      'k4433kkkkkk3221k',
+      'k433k443332k221k',
+      'k43k44333322k21k',
+      'k32k43333222k21k',
+      'k32kk3332221kk1k',
+      'kwwk.k22k21k.k1k',
+      '.kk.k1k.k1k.kwwk',
+      '....kkk..kkk.kk.',
     ],
   ],
   brute: [
     [
       '..kk............kk..',
-      '.k33k..........k22k.',
-      '.k32k.kkkkkkkk.k21k.',
-      '..k2kk33333222kk1k..',
-      '..kk3332222222221kk.',
-      '..k3322w2222w22221k.',
-      '..k332ww2222ww2221k.',
-      '..k32222kkkk222211k.',
-      '..k3222kwkwk222111k.',
-      '.kk222222222222211kk',
-      'k32k22222222222k21k.',
-      'k22k122222222211k1k.',
-      'k21k112222222111k1k.',
-      '.kkk111222221111kkk.',
-      '...k11112221111k....',
-      '...k11111k11111k....',
-      '...k2211k.k1221k....',
-      '...k3221k.k1231k....',
-      '...k2211k.k1221k....',
+      '.k44k..........k33k.',
+      '.k43k.kkkkkkkk.k32k.',
+      '..k3kk44444333kk2k..',
+      '..kk4443333333332kk.',
+      '..k4433w3333w33332k.',
+      '..k443ww3333ww3332k.',
+      '..k43333kkkk333322k.',
+      '..k4333kwkwk333222k.',
+      '.kk333333333333322kk',
+      'k43k33333333333k31k.',
+      'k33k233333333321k1k.',
+      'k31k223333333221k1k.',
+      '.kkk222333332221kkk.',
+      '...k22223332221k....',
+      '...k22221k12221k....',
+      '...k3321k.k2331k....',
+      '...k4331k.k2341k....',
+      '...k3311k.k1331k....',
       '...kkkkkk.kkkkkk....',
+    ],
+    [
+      '..kk............kk..',
+      '.k44k..........k33k.',
+      '.k43k.kkkkkkkk.k32k.',
+      '..k3kk44444333kk2k..',
+      '..kk4443333333332kk.',
+      '..k4433w3333w33332k.',
+      '..k443ww3333ww3332k.',
+      '..k43333kkkk333322k.',
+      '..k4333kwkwk333222k.',
+      '.kk333333333333322kk',
+      'k43k33333333333k31k.',
+      'k33k233333333321k1k.',
+      'k31k223333333221k1k.',
+      '.kkk222333332221kkk.',
+      '...k22223332221k....',
+      '...k3321k.12221k....',
+      '...k4331k.k2331k....',
+      '...k3311k.k2341k....',
+      '...kkkkkk.k1331k....',
+      '..........kkkkkk....',
     ],
   ],
   archer: [
     [
       '......kk......',
-      '.....k33k.....',
-      '....k3322k....',
-      '...k332222k...',
-      '..k32kkkk21k..',
-      '..k2kwkkwk1k..',
-      '..k22kkkk11k..',
-      '.k3222222211k.',
-      '.k2221221111k.',
-      '..k22211111k..',
-      '..k2211k111k..',
-      '...k21k.k1k...',
+      '.....k44k.....',
+      '....k4433k....',
+      '...k443333k...',
+      '..k43kkkk32k..',
+      '..k4kwkkwk2k..',
+      '..k33kkkk22k..',
+      '.k4333333321k.',
+      '.k4332332221k.',
+      '..k43321221k..',
+      '..k4321k121k..',
+      '...k31k.k1k...',
       '...k11k.k1k...',
       '...kkk..kkk...',
+    ],
+    [
+      '......kk......',
+      '.....k44k.....',
+      '....k4433k....',
+      '...k443333k...',
+      '..k43kkkk32k..',
+      '..k4kwkkwk2k..',
+      '..k33kkkk22k..',
+      '.k4333333321k.',
+      '.k4332332221k.',
+      '..k43321221k..',
+      '...k31kk121k..',
+      '...k11k.k1k...',
+      '...kkk..k1k...',
+      '........kkk...',
+    ],
+  ],
+  charger: [
+    [
+      'k..........k',
+      'k4k......k3k',
+      '.k4kkkkkk3k.',
+      '..k444333k..',
+      '.k44w33w32k.',
+      '.k4wk33wk2k.',
+      'k4333333321k',
+      'k3331kk1331k',
+      'k331kwwk231k',
+      '.k31k..k11k.',
+      '.k1k....k1k.',
+      '.kk......kk.',
+    ],
+    [
+      'k..........k',
+      'k4k......k3k',
+      '.k4kkkkkk3k.',
+      '..k444333k..',
+      '.k44w33w32k.',
+      '.k4wk33wk2k.',
+      'k4333333321k',
+      'k3331kk1331k',
+      'k331kwwk231k',
+      '.k31k..k11k.',
+      '..k1k...k1k.',
+      '..kk.....kk.',
     ],
   ],
   bow: [
@@ -173,8 +246,8 @@ const SPR = {
   ],
   heart: [
     '.kk.kk.',
-    'kPRkRRk',
-    'kRRRRrk',
+    'kPPkRRk',
+    'kPRRRrk',
     '.kRRrk.',
     '..krk..',
     '...k...',
@@ -229,33 +302,36 @@ function getSprite(key, rows, ramp, solid, over) {
   return cv;
 }
 
-// Bouclier rond généré au pixel près : contour, bord métallique éclairé en haut à gauche,
-// croix claire au centre. squash < 1 = vu de la tranche (pour la rotation en vol).
-function shieldRows(r, squash) {
-  const d = r * 2, rows = [];
+// Bouclier rond généré au pixel près : contour, bord métallique éclairé en haut à gauche
+// (lumière unique de tout le jeu), ombre en bas à droite, croix claire au centre.
+// En vol, il tourne à plat (vu du dessus) : la croix alterne « + » et « × ».
+function shieldRows(r, frame) {
+  const d = r * 2, rows = [], arm = r - 2.6;
   for (let py = 0; py < d; py++) {
     let line = '';
     for (let px = 0; px < d; px++) {
-      const cx = (px - r + 0.5) / squash, cy = py - r + 0.5;
+      const cx = px - r + 0.5, cy = py - r + 0.5;
       const dist = Math.hypot(cx, cy);
-      const diag = cx + cy; // < 0 : côté éclairé (haut gauche)
-      const cross = (Math.abs(cx) < 1 && Math.abs(cy) < r - 2.2) || (Math.abs(cy) < 1 && Math.abs(cx) < r - 2.2);
+      const diag = cx + cy;                       // < 0 : côté éclairé
+      const plus = (Math.abs(cx) < 1 || Math.abs(cy) < 1) && Math.max(Math.abs(cx), Math.abs(cy)) < arm;
+      // × net : diagonales d'un pixel (jamais lissées), centre 2×2
+      const times = (px === py || px + py === d - 1) && dist < arm + 0.3;
+      const cross = frame ? times : plus;
       if (dist > r - 0.2) line += '.';
       else if (dist > r - 1.2) line += 'k';
-      else if (dist > r - 2.2) line += diag < -r * 0.4 ? '4' : diag > r * 0.4 ? '1' : '2';
-      else if (cross) line += '4';
-      else if (diag > r * 0.6) line += '2';
-      else line += '3';
+      else if (dist > r - 2.2) line += diag < -r * 0.35 ? '4' : diag > r * 0.35 ? '1' : '2';
+      else if (cross) line += diag > r * 0.5 ? '3' : '4';
+      else line += diag > r * 0.3 ? '2' : '3';
     }
     rows.push(line);
   }
   return rows;
 }
-const SHIELD_SPIN = [1, 0.6, 0.25, 0.6];
+const SHIELD_FRAMES = 2;
 function shieldSprite(id, r, frame, solid) {
-  const sq = SHIELD_SPIN[frame || 0];
-  const key = 'shield:' + id + ':' + r + ':' + sq;
-  return getSprite(key, shieldRows(r, sq), SHIELD_RAMPS[id] || SHIELD_RAMPS.novice, solid);
+  const f = (frame || 0) % SHIELD_FRAMES;
+  const key = 'shield:' + id + ':' + r + ':' + f;
+  return getSprite(key, shieldRows(r, f), SHIELD_RAMPS[id] || SHIELD_RAMPS.novice, solid);
 }
 
 // pilier en pierre de la taille demandée

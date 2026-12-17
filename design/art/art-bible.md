@@ -72,7 +72,14 @@ ombres qui virent vers le bleu, lumières vers le jaune :
 
 ## 5. Character Design Direction
 
-[To be designed]
+- **Paladin** (16×18) : vu de dos (il fait face aux monstres, vers le haut). Heaume à crête dorée,
+  grosses épaulières d'acier liserées d'or, cape bleue avec croix dorée, ourlet doré.
+  Le bouclier tenu est dessiné par-dessus, au-dessus du heaume. 2 images : la cape ondule.
+- **Monstres** : vus de face (ils descendent vers le paladin), yeux clairs bien visibles.
+  - Goule (16×15) : tête chauve basse entre de hautes épaules, longs bras, griffes blanches.
+  - Brute (20×20), Archer (14×14, arc à part 9×4), Chargeur (12×12) : voir section 3.
+  - 2 images de marche chacun (une jambe levée d'1 pixel), 2 à 4 images/s, 12 quand le chargeur fonce.
+- **Variantes rares** : même dessin, autre rampe de 4 teintes (échange de palette) + halo.
 
 ## 6. Environment Design Language
 
@@ -84,8 +91,19 @@ ombres qui virent vers le bleu, lumières vers le jaune :
 
 ## 8. Asset Standards
 
-[To be designed] — contrainte connue : sprites dessinés en code (tableaux de pixels),
-monde rendu à 180×320 puis agrandi au plus proche voisin, une seule densité de pixel.
+Sprites dessinés en code (tableaux de pixels, `paladin/sprites.js`), monde rendu à 180×320
+puis agrandi au plus proche voisin, une seule densité de pixel. Règles (skills pixel-art,
+pixel-art-studio) :
+
+- **Lumière unique en haut à gauche** pour tout : clair en haut/gauche, teinte la plus sombre
+  en bas/droite, jamais d'ombrage « coussin » (sombre tout autour, clair au centre).
+- **Contour complet** `#0d0b1a` (plus sombre que toute couleur d'objet) : lisibilité en action.
+- **Rampes de 4 teintes** avec décalage de teinte ≥ 30° : ombres vers le violet, lumières vers le chaud.
+- **Pas de pixel isolé** (< 5 %), sauf yeux, griffes et étincelles voulues ; pas de lignes doublées ;
+  diagonales à 45° d'un pixel, jamais lissées.
+- **Jamais de rotation d'image** : le bouclier en vol alterne 2 images dessinées (croix « + » puis « × »).
+- Contrôle : script `quality_check.py` du skill pixel-art-studio, score ≥ 80 visé. Faux positifs
+  connus : sprites clairs à contour noir (cœur, archer spectral) vus comme « coussin ».
 
 ## 9. Reference Direction
 

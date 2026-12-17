@@ -1,4 +1,4 @@
-// Le Paladin Ricochet — étape 7 : pixel art (direction « Crypte froide »).
+// Le Paladin Ricochet — étape 7 : pixel art (direction « Crypte froide »), sprites retravaillés.
 // Lancer, ricochets, rappel, monstres qui attaquent, 3 cœurs, montée sans fin
 // d'étages générés, record, âmes, armurerie, bestiaire.
 // Le monde est dessiné à 180×320 puis agrandi sans lissage ; les textes sont
@@ -793,7 +793,7 @@ function drawWorld() {
       pxDisc(p.x, p.y, Math.max(1, SH.r * (0.3 + 0.5 * i / n)));
     });
     ctx.globalAlpha = 1;
-    const fr = fi(time * 20, 4);
+    const fr = fi(time * 16, SHIELD_FRAMES); // il tourne à plat : « + » puis « × »
     blit(shieldSprite(SH.id, SH.r, fr), shield.x, shield.y);
   }
 
@@ -819,10 +819,10 @@ function drawPaladin() {
     pxRing(paladin.x, paladin.y - 1, 11); ctx.globalAlpha = 1;
   }
   // ombre au sol
-  ctx.fillStyle = 'rgba(0,0,0,0.35)'; pxRect(paladin.x - 5, paladin.y + 7, 10, 2);
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'; pxRect(paladin.x - 6, paladin.y + 9, 12, 2);
   const fr = fi(time * 2, 2);
   const solid = hurtFlash > 0 ? '#ff8080' : null;
-  blit(getSprite('paladin' + fr, SPR.paladin[fr], null, solid), paladin.x, paladin.y - 1);
+  blit(getSprite('paladin' + fr, SPR.paladin[fr], null, solid), paladin.x, paladin.y + 1);
   if (shield.state === 'held') { const h = shieldHandPos(); blit(shieldSprite(SH.id, SH.r, 0), h.x, h.y); }
 }
 
@@ -840,7 +840,9 @@ function drawMonster(m) {
     pxDisc(m.x, m.y, m.r + 4); ctx.globalAlpha = 1;
   }
   if (!m.sil) { ctx.fillStyle = 'rgba(0,0,0,0.3)'; pxRect(m.x - m.r + 2, m.y + m.r - 1, m.r * 2 - 4, 2); } // ombre
-  const gf = m.type === 'grunt' && !m.sil ? fi(time * 3 + m.phase, 2) : 0;
+  // pas : 2 images par monstre (le chargeur galope quand il fonce)
+  const fps = m.type === 'charger' ? (m.mode === 'dash' ? 12 : 4) : m.type === 'grunt' ? 3 : 2;
+  const gf = m.sil ? 0 : fi(time * fps + m.phase, SPR[m.type].length);
   const over = m.type === 'charger' && m.mode === 'wind' && !solid ? { w: PAL.g } : null;
   const cv = getSprite(id + gf, SPR[m.type][gf], ramp, solid, over);
   if (m.type === 'charger' && m.mode === 'dash' && !m.sil) { // image rémanente
@@ -1053,7 +1055,7 @@ function drawArmory() {
     drawPanel(r, equipped ? PAL.g : affordable ? COL.soul : PAL.m, equipped);
 
     ctx.globalAlpha = owned || affordable ? 1 : 0.45;
-    blit(shieldSprite(s.id, 9, owned ? 0 : fi(time * 4, 4)), r.x + 20, r.y + r.h / 2);
+    blit(shieldSprite(s.id, 9, owned ? 0 : fi(time * 4, SHIELD_FRAMES)), r.x + 20, r.y + r.h / 2);
     ctx.globalAlpha = 1;
 
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';

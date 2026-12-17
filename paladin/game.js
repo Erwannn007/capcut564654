@@ -1,4 +1,5 @@
-// Le Paladin Ricochet — prototype étape 1 : lancer, ricochets, rappel.
+// Le Paladin Ricochet — prototype étape 2 : lancer, ricochets, rappel,
+// monstres qui attaquent (contact + archers), 3 cœurs, fin de partie.
 // Formes simples, pas encore de pixel art. Tous les réglages sont dans CFG.
 'use strict';
 
@@ -22,12 +23,23 @@ const CFG = {
   shakeHit: 3,
   shakeBounce: 1,
   hitCooldown: 0.25,     // un monstre ne peut être touché qu'une fois par passage
+
+  hearts: 3,
+  invulnTime: 1.0,       // invincibilité après un coup reçu (s)
+  hurtStop: 0.09,        // arrêt sur image quand on est touché
+  blockKnock: 22,        // recul d'un monstre repoussé par le bouclier en main
+  archerChance: 0.25,    // part des archers parmi les monstres
+  archerStopMin: 40,     // hauteur où l'archer s'arrête pour tirer
+  archerStopMax: 120,
+  archerFireEvery: 2.6,  // secondes entre deux flèches
+  arrowSpeed: 70,
 };
 
 const COL = {
   bg: '#0d0b1a', wall: '#1d1933', brick: '#151229',
   paladin: '#9aa6d0', paladinDark: '#5c6490', gold: '#f2c14e', goldLight: '#fff0b0',
-  monster: '#d8434b', monsterDark: '#7a1f33', eye: '#ffe9e0', text: '#c9c3e6', torch: '#ff9a3c',
+  monster: '#d8434b', monsterDark: '#7a1f33', archer: '#9b5de5', archerDark: '#5a2d8c',
+  eye: '#ffe9e0', text: '#c9c3e6', torch: '#ff9a3c', arrow: '#e8d9ff', heart: '#e5394a', heartEmpty: '#3a2540',
 };
 
 // ---------- canvas & échelle ----------
@@ -54,9 +66,20 @@ function toWorld(clientX, clientY) {
 // ---------- état ----------
 const paladin = { x: W / 2, y: H - 40 };
 const shield = { state: 'held', x: 0, y: 0, vx: 0, vy: 0, trail: [] };
-let monsters = [], particles = [], texts = [];
-let kills = 0, throwKills = 0, throws = 0, recalls = 0;
-let spawnTimer = 0.5, freeze = 0, shake = 0, time = 0, hurtFlash = 0;
+let monsters, arrows, particles, texts;
+let kills, throwKills, hearts, invuln, gameOver, gameOverTime;
+let spawnTimer, freeze = 0, shake = 0, time = 0, hurtFlash = 0;
+// tutoriel : compteurs gardés entre les parties
+let throws = 0, recalls = 0, blocks = 0;
+
+function resetGame() {
+  paladin.x = W / 2; paladin.y = H - 40;
+  Object.assign(shield, { state: 'held', trail: [] });
+  monsters = []; arrows = []; particles = []; texts = [];
+  kills = 0; throwKills = 0; hearts = CFG.hearts; invuln = 0;
+  gameOver = false; gameOverTime = 0; spawnTimer = 0.5; hurtFlash = 0;
+}
+resetGame();
 
 // ---------- entrées ----------
 const input = { id: null, mode: null, sx: 0, sy: 0, lx: 0, ly: 0, t0: 0, moved: 0, aimX: 0, aimY: 0 };
@@ -69,7 +92,8 @@ canvas.addEventListener('pointerdown', (e) => {
   input.sx = input.lx = p.x; input.sy = input.ly = p.y;
   input.t0 = performance.now(); input.moved = 0;
   input.aimX = input.aimY = 0;
-  input.mode = shield.state === 'held' ? 'aim' : 'fly';
+  if (gameOver) input.mode = 'restart';
+  else input.mode = shield.state === 'held' ? 'aim' : 'fly';
 });
 
 canvas.addEventListener('pointermove', (e) => {
@@ -94,7 +118,9 @@ function endPointer(e) {
   if (e.pointerId !== input.id) return;
   e.preventDefault();
   const dt = performance.now() - input.t0;
-  if (input.mode === 'aim' && shield.state === 'held') {
+  if (input.mode === 'restart') {
+    if (gameOver && gameOverTime > 0.8) resetGame();
+  } else if (input.mode === 'aim' && shield.state === 'held') {
     const len = Math.hypot(input.aimX, input.aimY);
     if (len >= CFG.minDrag) throwShield(input.aimX / len, input.aimY / len);
   } else if (input.mode === 'fly' && dt <= CFG.tapMaxMs && input.moved <= CFG.tapMaxMove) {
@@ -156,27 +182,35 @@ function updateShield(dt) {
     if (m.hitCd > 0 || m.dead) continue;
     if (Math.hypot(m.x - shield.x, m.y - shield.y) < m.r + r) hitMonster(m);
   }
+  // le bouclier en vol détruit les flèches qu'il croise
+  for (const a of arrows) {
+    if (!a.dead && Math.hypot(a.x - shield.x, a.y - shield.y) < r + 2) { a.dead = true; burst(a.x, a.y, 4, COL.arrow, 40); }
+  }
 }
 
 // ---------- monstres ----------
 function spawnMonster() {
-  const big = Math.random() < 0.25;
-  const r = big ? 10 : 7;
+  const roll = Math.random();
+  let type = 'grunt';
+  if (roll < CFG.archerChance) type = 'archer';
+  else if (roll < CFG.archerChance + 0.2) type = 'brute';
+  const r = type === 'brute' ? 10 : 7;
   monsters.push({
-    x: rand(WALL + r + 4, W - WALL - r - 4), y: -r, r,
-    hp: big ? 2 : 1, maxHp: big ? 2 : 1,
-    speed: CFG.monsterSpeed * (big ? 0.7 : 1) * rand(0.8, 1.3),
+    type, x: rand(WALL + r + 4, W - WALL - r - 4), y: -r, r,
+    hp: type === 'brute' ? 2 : 1, maxHp: type === 'brute' ? 2 : 1,
+    speed: CFG.monsterSpeed * (type === 'brute' ? 0.7 : 1) * rand(0.8, 1.3) * (type === 'archer' ? 2 : 1),
     phase: Math.random() * 6.28, hitCd: 0, flash: 0, dead: false,
+    stopY: rand(CFG.archerStopMin, CFG.archerStopMax), fireTimer: rand(1, CFG.archerFireEvery), aim: 0,
   });
 }
 
 function hitMonster(m) {
   m.hp--; m.hitCd = CFG.hitCooldown; m.flash = 0.12;
-  freeze = CFG.hitStop; shake = Math.max(shake, CFG.shakeHit);
+  freeze = Math.max(freeze, CFG.hitStop); shake = Math.max(shake, CFG.shakeHit);
   m.y -= 6; // petit recul
   if (m.hp <= 0) {
     m.dead = true; kills++; throwKills++;
-    burst(m.x, m.y, 12, COL.monster, 90);
+    burst(m.x, m.y, 12, m.type === 'archer' ? COL.archer : COL.monster, 90);
     addText(m.x, m.y - 8, '+1', COL.text, 1);
   } else {
     burst(m.x, m.y, 5, COL.goldLight, 60);
@@ -186,19 +220,68 @@ function hitMonster(m) {
 function updateMonsters(dt) {
   spawnTimer -= dt;
   if (spawnTimer <= 0 && monsters.length < CFG.maxMonsters) { spawnMonster(); spawnTimer = CFG.spawnEvery * rand(0.7, 1.3); }
+  const hand = shieldHandPos();
   for (const m of monsters) {
     m.hitCd = Math.max(0, m.hitCd - dt); m.flash = Math.max(0, m.flash - dt);
     m.phase += dt * 2;
-    m.y += m.speed * dt;
-    m.x = clamp(m.x + Math.sin(m.phase) * 8 * dt, WALL + m.r, W - WALL - m.r);
-    // contact avec le paladin : pas encore de cœurs, juste un avertissement
-    if (Math.hypot(m.x - paladin.x, m.y - paladin.y) < m.r + CFG.paladinR) {
-      m.y -= 26; hurtFlash = 0.25; shake = Math.max(shake, 4);
-      addText(paladin.x, paladin.y - 20, 'Aïe !', COL.monster, 1);
+    if (m.type === 'archer') updateArcher(m, dt);
+    else {
+      m.y += m.speed * dt;
+      m.x = clamp(m.x + Math.sin(m.phase) * 8 * dt, WALL + m.r, W - WALL - m.r);
+    }
+    // bouclier en main : il repousse le monstre
+    if (shield.state === 'held' && Math.hypot(m.x - hand.x, m.y - hand.y) < m.r + CFG.shieldR) {
+      m.y -= CFG.blockKnock; m.flash = 0.08;
+      burst(hand.x, hand.y - 3, 5, COL.gold, 50); shake = Math.max(shake, 2);
+    } else if (Math.hypot(m.x - paladin.x, m.y - paladin.y) < m.r + CFG.paladinR) {
+      // contact avec le paladin
+      if (hurtPaladin()) m.y -= 26;
     }
     if (m.y > H + 20) m.dead = true;
   }
   monsters = monsters.filter((m) => !m.dead);
+}
+
+function updateArcher(m, dt) {
+  if (m.y < m.stopY) { m.y += m.speed * dt; return; }
+  m.x = clamp(m.x + Math.sin(m.phase * 0.6) * 14 * dt, WALL + m.r, W - WALL - m.r);
+  m.fireTimer -= dt;
+  m.aim = m.fireTimer < 0.5 ? 1 - m.fireTimer / 0.5 : 0; // il « bande son arc » avant de tirer
+  if (m.fireTimer <= 0) {
+    m.fireTimer = CFG.archerFireEvery * rand(0.8, 1.2);
+    const dx = paladin.x - m.x, dy = paladin.y - m.y, d = Math.hypot(dx, dy);
+    arrows.push({ x: m.x, y: m.y + m.r, vx: dx / d * CFG.arrowSpeed, vy: dy / d * CFG.arrowSpeed, dead: false });
+  }
+}
+
+function updateArrows(dt) {
+  const hand = shieldHandPos();
+  for (const a of arrows) {
+    if (a.dead) continue;
+    a.x += a.vx * dt; a.y += a.vy * dt;
+    if (shield.state === 'held' && Math.hypot(a.x - hand.x, a.y - hand.y) < CFG.shieldR + 2) {
+      a.dead = true; blocks++;
+      burst(a.x, a.y, 6, COL.gold, 60); shake = Math.max(shake, 1.5);
+      if (blocks <= 2) addText(hand.x, hand.y - 14, 'Bloqué !', COL.goldLight, 0.9);
+    } else if (Math.hypot(a.x - paladin.x, a.y - paladin.y) < CFG.paladinR + 1) {
+      a.dead = true; hurtPaladin();
+    }
+    if (a.x < WALL || a.x > W - WALL || a.y < 0 || a.y > H - WALL) a.dead = true;
+  }
+  arrows = arrows.filter((a) => !a.dead);
+}
+
+// renvoie true si le coup a porté
+function hurtPaladin() {
+  if (invuln > 0 || gameOver) return false;
+  hearts--; invuln = CFG.invulnTime; hurtFlash = 0.3;
+  freeze = Math.max(freeze, CFG.hurtStop); shake = Math.max(shake, 6);
+  burst(paladin.x, paladin.y, 10, COL.heart, 70);
+  if (hearts <= 0) {
+    gameOver = true; gameOverTime = 0;
+    burst(paladin.x, paladin.y, 30, COL.paladin, 110);
+  }
+  return true;
 }
 
 // ---------- effets ----------
@@ -217,6 +300,7 @@ function updateFx(dt) {
   texts = texts.filter((t) => t.life > 0);
   shake = Math.max(0, shake - dt * 20);
   hurtFlash = Math.max(0, hurtFlash - dt);
+  invuln = Math.max(0, invuln - dt);
 }
 
 // ---------- aperçu de visée (avec rebonds) ----------
@@ -265,6 +349,7 @@ function draw() {
 
   // monstres
   for (const m of monsters) {
+    if (m.type === 'archer') { drawArcher(m); continue; }
     ctx.fillStyle = m.flash > 0 ? '#ffffff' : (m.maxHp > 1 ? COL.monsterDark : COL.monster);
     circle(m.x, m.y, m.r);
     if (m.maxHp > 1 && m.hp > 1) { ctx.strokeStyle = COL.monster; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(m.x, m.y, m.r - 1, 0, 7); ctx.stroke(); }
@@ -272,8 +357,15 @@ function draw() {
     ctx.fillRect(m.x - m.r * 0.45 - 1, m.y - 1, 2, 2); ctx.fillRect(m.x + m.r * 0.45 - 1, m.y - 1, 2, 2);
   }
 
+  // flèches
+  ctx.strokeStyle = COL.arrow; ctx.lineWidth = 1.5;
+  for (const a of arrows) {
+    const d = Math.hypot(a.vx, a.vy);
+    ctx.beginPath(); ctx.moveTo(a.x - a.vx / d * 5, a.y - a.vy / d * 5); ctx.lineTo(a.x, a.y); ctx.stroke();
+  }
+
   // visée
-  if (input.mode === 'aim' && shield.state === 'held') {
+  if (input.mode === 'aim' && shield.state === 'held' && !gameOver) {
     const len = Math.hypot(input.aimX, input.aimY);
     if (len >= 3) {
       const ok = len >= CFG.minDrag;
@@ -291,13 +383,16 @@ function draw() {
     drawShield(shield.x, shield.y, time * (shield.state === 'recall' ? -25 : 18));
   }
 
-  // paladin
-  ctx.fillStyle = hurtFlash > 0 ? COL.monster : COL.paladinDark;
-  ctx.fillRect(paladin.x - 6, paladin.y - 2, 12, 9);
-  ctx.fillStyle = hurtFlash > 0 ? '#ff8080' : COL.paladin;
-  circle(paladin.x, paladin.y - 4, 5);
-  ctx.fillStyle = '#2a2d45'; ctx.fillRect(paladin.x - 3, paladin.y - 5, 6, 1.5); // visière
-  if (shield.state === 'held') { const h = shieldHandPos(); drawShield(h.x, h.y, 0); }
+  // paladin (clignote pendant l'invincibilité)
+  const blink = invuln > 0 && Math.floor(time * 16) % 2 === 0;
+  if (!gameOver && !blink) {
+    ctx.fillStyle = hurtFlash > 0 ? COL.monster : COL.paladinDark;
+    ctx.fillRect(paladin.x - 6, paladin.y - 2, 12, 9);
+    ctx.fillStyle = hurtFlash > 0 ? '#ff8080' : COL.paladin;
+    circle(paladin.x, paladin.y - 4, 5);
+    ctx.fillStyle = '#2a2d45'; ctx.fillRect(paladin.x - 3, paladin.y - 5, 6, 1.5); // visière
+    if (shield.state === 'held') { const h = shieldHandPos(); drawShield(h.x, h.y, 0); }
+  }
 
   // effets
   for (const p of particles) { ctx.globalAlpha = Math.max(0, p.life / p.max); ctx.fillStyle = p.color; ctx.fillRect(p.x - 1, p.y - 1, 2, 2); }
@@ -310,12 +405,55 @@ function draw() {
   }
   ctx.globalAlpha = 1;
 
+  // voile rouge quand on est touché
+  if (hurtFlash > 0) { ctx.fillStyle = `rgba(229,57,74,${hurtFlash * 0.5})`; ctx.fillRect(0, 0, W, H); }
+
   // HUD
   ctx.textAlign = 'left'; ctx.fillStyle = COL.text; ctx.font = 'bold 9px system-ui, sans-serif';
   ctx.fillText('Monstres : ' + kills, WALL + 4, WALL + 9);
+  for (let i = 0; i < CFG.hearts; i++) drawHeart(W - WALL - 10 - i * 12, WALL + 9, i < hearts);
   ctx.textAlign = 'center'; ctx.font = '7px system-ui, sans-serif'; ctx.fillStyle = 'rgba(201,195,230,0.75)';
-  if (shield.state === 'held' && throws < 2) ctx.fillText('Tire le doigt vers le bas, puis lâche', W / 2, H - WALL - 6);
-  else if (shield.state === 'flying' && recalls < 2) ctx.fillText('Glisse pour bouger · Tape pour rappeler', W / 2, H - WALL - 6);
+  if (!gameOver) {
+    if (shield.state === 'held' && throws < 2) ctx.fillText('Tire le doigt vers le bas, puis lâche', W / 2, H - WALL - 6);
+    else if (shield.state === 'flying' && recalls < 2) ctx.fillText('Glisse pour bouger · Tape pour rappeler', W / 2, H - WALL - 6);
+    else if (shield.state === 'held' && arrows.length && blocks < 1) ctx.fillText('Bouclier en main = les flèches sont bloquées', W / 2, H - WALL - 6);
+  }
+
+  if (gameOver) drawGameOver();
+}
+
+function drawArcher(m) {
+  ctx.fillStyle = m.flash > 0 ? '#ffffff' : COL.archer;
+  // corps en losange
+  ctx.beginPath(); ctx.moveTo(m.x, m.y - m.r); ctx.lineTo(m.x + m.r, m.y); ctx.lineTo(m.x, m.y + m.r); ctx.lineTo(m.x - m.r, m.y); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = COL.eye; ctx.fillRect(m.x - 3, m.y - 1, 2, 2); ctx.fillRect(m.x + 1, m.y - 1, 2, 2);
+  // arc qui se tend avant le tir
+  ctx.strokeStyle = m.aim > 0 ? COL.goldLight : COL.archerDark; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.arc(m.x, m.y + m.r - 1, 5, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+  if (m.aim > 0) {
+    ctx.fillStyle = `rgba(255,240,176,${m.aim})`; circle(m.x, m.y + m.r + 3, 1.5);
+  }
+}
+
+function drawHeart(x, y, full) {
+  ctx.fillStyle = full ? COL.heart : COL.heartEmpty;
+  circle(x - 2, y - 1.5, 2.6); circle(x + 2, y - 1.5, 2.6);
+  ctx.beginPath(); ctx.moveTo(x - 4.6, y - 0.5); ctx.lineTo(x + 4.6, y - 0.5); ctx.lineTo(x, y + 4.5); ctx.closePath(); ctx.fill();
+}
+
+function drawGameOver() {
+  ctx.fillStyle = `rgba(7,6,13,${Math.min(0.8, gameOverTime * 1.5)})`; ctx.fillRect(0, 0, W, H);
+  if (gameOverTime < 0.4) return;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = COL.heart; ctx.font = 'bold 15px system-ui, sans-serif';
+  ctx.fillText('Tombé au combat', W / 2, H * 0.4);
+  ctx.fillStyle = COL.text; ctx.font = 'bold 10px system-ui, sans-serif';
+  ctx.fillText('Monstres vaincus : ' + kills, W / 2, H * 0.4 + 22);
+  if (gameOverTime > 0.8) {
+    ctx.globalAlpha = 0.6 + Math.sin(time * 4) * 0.3; ctx.fillStyle = COL.gold; ctx.font = '8px system-ui, sans-serif';
+    ctx.fillText('Touche pour recommencer', W / 2, H * 0.4 + 48);
+    ctx.globalAlpha = 1;
+  }
 }
 
 function drawShield(x, y, angle) {
@@ -334,11 +472,15 @@ let last = performance.now();
 function frame(now) {
   let dt = Math.min(0.05, (now - last) / 1000); last = now;
   time += dt;
+  if (gameOver) gameOverTime += dt;
   if (freeze > 0) { freeze -= dt; dt = 0; }
-  // sous-pas pour éviter que le bouclier rapide traverse un monstre
-  const steps = 3;
-  for (let i = 0; i < steps; i++) updateShield(dt / steps);
-  updateMonsters(dt);
+  if (!gameOver) {
+    // sous-pas pour éviter que le bouclier rapide traverse un monstre
+    const steps = 3;
+    for (let i = 0; i < steps; i++) updateShield(dt / steps);
+    updateMonsters(dt);
+    updateArrows(dt);
+  }
   updateFx(dt);
   draw();
   requestAnimationFrame(frame);

@@ -1,4 +1,4 @@
-// Le Paladin Ricochet — prototype étape 3 : lancer, ricochets, rappel,
+// Le Paladin Ricochet — prototype étape 4 (record sauvegardé) : lancer, ricochets, rappel,
 // monstres qui attaquent, 3 cœurs, montée sans fin d'étages générés
 // (piliers, quota de monstres, difficulté croissante, chargeur).
 // Formes simples, pas encore de pixel art. Tous les réglages sont dans CFG.
@@ -55,6 +55,18 @@ function floorRules(f) {
   };
 }
 
+// ---------- sauvegarde (sur l'appareil, localStorage) ----------
+const SAVE_KEY = 'paladin-ricochet-v1';
+const save = loadSave();
+function loadSave() {
+  const base = { bestFloor: 0, bestKills: 0, runs: 0 };
+  try { return Object.assign(base, JSON.parse(localStorage.getItem(SAVE_KEY)) || {}); }
+  catch (e) { return base; }
+}
+function writeSave() {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* navigation privée : tant pis */ }
+}
+
 const COL = {
   bg: '#0d0b1a', wall: '#1d1933', brick: '#151229', pillar: '#2a2547', pillarTop: '#3b3563',
   paladin: '#9aa6d0', paladinDark: '#5c6490', gold: '#f2c14e', goldLight: '#fff0b0',
@@ -91,6 +103,7 @@ let monsters, arrows, particles, texts, pillars, oldPillars;
 let kills, throwKills, hearts, invuln, gameOver, gameOverTime;
 let floor, rules, spawned, floorKills, phase, phaseTime, scroll;
 let spawnTimer, freeze = 0, shake = 0, time = 0, hurtFlash = 0, bannerTime = 0;
+let recordAnnounced, lastRun = null, recordBurstDone = false;
 // tutoriel : compteurs gardés entre les parties
 let throws = 0, recalls = 0, blocks = 0;
 
@@ -100,6 +113,7 @@ function resetGame() {
   monsters = []; arrows = []; particles = []; texts = []; pillars = []; oldPillars = [];
   kills = 0; throwKills = 0; hearts = CFG.hearts; invuln = 0;
   gameOver = false; gameOverTime = 0; hurtFlash = 0; scroll = 0;
+  recordAnnounced = false; lastRun = null; recordBurstDone = false;
   startFloor(1);
 }
 
@@ -111,6 +125,22 @@ function startFloor(f) {
   if (f > 1 && f % CFG.healEvery === 1 && hearts < CFG.hearts) {
     hearts++; addText(paladin.x, paladin.y - 24, '+1 ♥', COL.heart, 1.2);
   }
+  // on dépasse son meilleur étage : on le dit une fois
+  if (!recordAnnounced && save.bestFloor > 0 && f > save.bestFloor) {
+    recordAnnounced = true;
+    texts.push({ x: W / 2, y: H * 0.3 + 22, str: 'Nouveau record !', color: COL.gold, size: 1.1, life: 2 });
+    burst(W / 2, H * 0.3, 24, COL.gold, 100);
+  }
+}
+
+// fin de partie : on met à jour le record
+function endRun() {
+  const newRecord = floor > save.bestFloor;
+  lastRun = { floor, kills, newRecord, prevBest: save.bestFloor, bestKillsBeaten: kills > save.bestKills };
+  save.runs++;
+  save.bestFloor = Math.max(save.bestFloor, floor);
+  save.bestKills = Math.max(save.bestKills, kills);
+  writeSave();
 }
 
 function floorCleared() {
@@ -415,6 +445,7 @@ function hurtPaladin() {
   if (hearts <= 0) {
     gameOver = true; gameOverTime = 0;
     burst(paladin.x, paladin.y, 30, COL.paladin, 110);
+    endRun();
   }
   return true;
 }
@@ -581,6 +612,11 @@ function drawHud() {
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left'; ctx.fillStyle = COL.text; ctx.font = 'bold 9px system-ui, sans-serif';
   ctx.fillText('Étage ' + floor, WALL + 4, WALL + 9);
+  if (save.bestFloor > 0) {
+    ctx.font = '7px system-ui, sans-serif';
+    ctx.fillStyle = floor > save.bestFloor ? COL.gold : 'rgba(201,195,230,0.55)';
+    ctx.fillText('Record ' + Math.max(save.bestFloor, floor), WALL + 4, WALL + 19);
+  }
   for (let i = 0; i < CFG.hearts; i++) drawHeart(W - WALL - 10 - i * 12, WALL + 9, i < hearts);
   // jauge de l'étage : monstres restants
   if (phase === 'fight') {
@@ -644,17 +680,44 @@ function drawHeart(x, y, full) {
 
 function drawGameOver() {
   ctx.fillStyle = `rgba(7,6,13,${Math.min(0.8, gameOverTime * 1.5)})`; ctx.fillRect(0, 0, W, H);
-  if (gameOverTime < 0.4) return;
+  if (gameOverTime < 0.4 || !lastRun) return;
+  const cy = H * 0.3;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillStyle = COL.heart; ctx.font = 'bold 15px system-ui, sans-serif';
-  ctx.fillText('Tombé au combat', W / 2, H * 0.38);
-  ctx.fillStyle = COL.goldLight; ctx.font = 'bold 12px system-ui, sans-serif';
-  ctx.fillText('Étage atteint : ' + floor, W / 2, H * 0.38 + 22);
+  ctx.fillText('Tombé au combat', W / 2, cy);
+
+  // grand chiffre : l'étage atteint (apparaît avec un petit rebond)
+  const pop = Math.min(1, (gameOverTime - 0.4) / 0.3);
+  const s = 1 + (1 - pop) * 0.6;
+  ctx.save(); ctx.translate(W / 2, cy + 40); ctx.scale(s, s);
+  ctx.globalAlpha = pop;
+  ctx.fillStyle = COL.text; ctx.font = '8px system-ui, sans-serif';
+  ctx.fillText('ÉTAGE ATTEINT', 0, -16);
+  ctx.fillStyle = COL.goldLight; ctx.font = 'bold 30px system-ui, sans-serif';
+  ctx.fillText(String(lastRun.floor), 0, 6);
+  ctx.restore(); ctx.globalAlpha = 1;
+
+  if (lastRun.newRecord && gameOverTime > 0.7) {
+    if (!recordBurstDone) { recordBurstDone = true; burst(W / 2, cy + 46, 30, COL.gold, 120); shake = Math.max(shake, 3); }
+    ctx.globalAlpha = 0.75 + Math.sin(time * 6) * 0.25;
+    ctx.fillStyle = COL.gold; ctx.font = 'bold 11px system-ui, sans-serif';
+    ctx.fillText(lastRun.prevBest > 0 ? 'Nouveau record !' : 'Premier record !', W / 2, cy + 72);
+    ctx.globalAlpha = 1;
+  } else if (!lastRun.newRecord) {
+    ctx.fillStyle = 'rgba(201,195,230,0.7)'; ctx.font = '9px system-ui, sans-serif';
+    const gap = save.bestFloor - lastRun.floor;
+    ctx.fillText('Record : étage ' + save.bestFloor + (gap > 0 ? '  (encore ' + gap + ')' : ''), W / 2, cy + 72);
+  }
+
+  // détails
   ctx.fillStyle = COL.text; ctx.font = '9px system-ui, sans-serif';
-  ctx.fillText('Monstres vaincus : ' + kills, W / 2, H * 0.38 + 38);
+  ctx.fillText('Monstres vaincus : ' + lastRun.kills + (lastRun.bestKillsBeaten ? '  ★' : ''), W / 2, cy + 96);
+  ctx.fillStyle = 'rgba(201,195,230,0.55)'; ctx.font = '7px system-ui, sans-serif';
+  ctx.fillText('Meilleur total : ' + save.bestKills + ' · Parties : ' + save.runs, W / 2, cy + 110);
+
   if (gameOverTime > 0.8) {
     ctx.globalAlpha = 0.6 + Math.sin(time * 4) * 0.3; ctx.fillStyle = COL.gold; ctx.font = '8px system-ui, sans-serif';
-    ctx.fillText('Touche pour recommencer', W / 2, H * 0.38 + 62);
+    ctx.fillText('Touche pour recommencer', W / 2, cy + 140);
     ctx.globalAlpha = 1;
   }
 }

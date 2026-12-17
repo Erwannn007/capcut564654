@@ -37,11 +37,11 @@ Dès l'étage 3 (~30 s), des monstres tirent des projectiles à esquiver pendant
 - Défaite : 3 cœurs ; chaque coup reçu en retire un ; 0 = fin de partie. Les âmes récoltées sont gardées pour débloquer des boucliers.
 
 ## Features
-- [ ] Lancer visé + ricochets sur les murs + rappel au tap qui tranche au retour
-- [ ] Déplacement au glisser quand le bouclier est en vol
-- [ ] Montée sans fin d'étages générés, 4 types de monstres pour commencer *(guessed)*
-- [ ] 3 cœurs, écran de fin, record sauvegardé
-- [ ] Âmes gagnées en jouant → débloquer des boucliers à pouvoirs (3 au départ) *(guessed)*
+- [x] Lancer visé + ricochets sur les murs + rappel au tap qui tranche au retour
+- [x] Déplacement au glisser quand le bouclier est en vol
+- [x] Montée sans fin d'étages générés, 4 types de monstres pour commencer *(guessed)*
+- [x] 3 cœurs, écran de fin, record sauvegardé
+- [x] Âmes gagnées en jouant → débloquer des boucliers à pouvoirs (3 au départ) *(guessed)*
 - [ ] Bestiaire : chaque monstre vu/tué s'inscrit, avec des variantes rares *(guessed)*
 - [ ] Pixel art + game feel (arrêt à l'impact, tremblement, traînée dorée) *(guessed)*
 

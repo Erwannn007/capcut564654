@@ -1,6 +1,6 @@
-// Le Paladin Ricochet — prototype étape 4 (record sauvegardé) : lancer, ricochets, rappel,
-// monstres qui attaquent, 3 cœurs, montée sans fin d'étages générés
-// (piliers, quota de monstres, difficulté croissante, chargeur).
+// Le Paladin Ricochet — prototype étape 5 : lancer, ricochets, rappel,
+// monstres qui attaquent, 3 cœurs, montée sans fin d'étages générés,
+// record sauvegardé, âmes et armurerie (boucliers à pouvoirs).
 // Formes simples, pas encore de pixel art. Tous les réglages sont dans CFG.
 'use strict';
 
@@ -8,9 +8,6 @@ const W = 180, H = 320;          // monde logique (portrait)
 const WALL = 8;                  // épaisseur des murs
 
 const CFG = {
-  shieldSpeed: 260,      // vitesse du bouclier lancé (unités/s)
-  recallSpeed: 400,      // vitesse du bouclier rappelé
-  shieldR: 6,
   paladinR: 7,
   minDrag: 14,           // longueur minimale du geste pour lancer
   maxDrag: 60,           // au-delà, la visée ne s'allonge plus
@@ -38,7 +35,23 @@ const CFG = {
   climbTime: 1.0,        // durée du défilement entre deux étages
   floorBanner: 1.4,      // durée d'affichage « Étage N »
   healEvery: 5,          // un cœur regagné tous les N étages
+
+  soulValue: { grunt: 1, brute: 2, archer: 2, charger: 3 },
+  blastRadius: 24,       // explosion du Bouclier de Braise
 };
+
+// ---------- boucliers ----------
+const SHIELDS = [
+  { id: 'novice', name: 'Bouclier du Novice', cost: 0, speed: 260, recall: 400, r: 6,
+    color: '#f2c14e', light: '#fff0b0', desc: ['Équilibré.', 'Le bouclier de tes débuts.'] },
+  { id: 'geant', name: 'Bouclier Géant', cost: 30, speed: 225, recall: 360, r: 9,
+    color: '#b8c4d6', light: '#eef3ff', desc: ['Plus gros : touche plus', 'facilement. Un peu plus lent.'] },
+  { id: 'braise', name: 'Bouclier de Braise', cost: 75, speed: 260, recall: 400, r: 6, fire: true,
+    color: '#ff7a3c', light: '#ffd29c', desc: ['Les monstres tués explosent', 'et blessent leurs voisins.'] },
+  { id: 'sanctuaire', name: 'Bouclier du Sanctuaire', cost: 150, speed: 260, recall: 420, r: 6, ward: true,
+    color: '#7fe0d4', light: '#e0fffa', desc: ['Quand il vole, une aura', 'bloque un coup par lancer.'] },
+];
+const shieldById = (id) => SHIELDS.find((s) => s.id === id) || SHIELDS[0];
 
 // Difficulté selon l'étage (1, 2, 3…)
 function floorRules(f) {
@@ -59,9 +72,13 @@ function floorRules(f) {
 const SAVE_KEY = 'paladin-ricochet-v1';
 const save = loadSave();
 function loadSave() {
-  const base = { bestFloor: 0, bestKills: 0, runs: 0 };
-  try { return Object.assign(base, JSON.parse(localStorage.getItem(SAVE_KEY)) || {}); }
-  catch (e) { return base; }
+  const base = { bestFloor: 0, bestKills: 0, runs: 0, souls: 0, owned: ['novice'], equipped: 'novice' };
+  try {
+    const s = Object.assign(base, JSON.parse(localStorage.getItem(SAVE_KEY)) || {});
+    if (!Array.isArray(s.owned) || !s.owned.includes('novice')) s.owned = ['novice'];
+    if (!s.owned.includes(s.equipped)) s.equipped = 'novice';
+    return s;
+  } catch (e) { return base; }
 }
 function writeSave() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* navigation privée : tant pis */ }
@@ -71,8 +88,9 @@ const COL = {
   bg: '#0d0b1a', wall: '#1d1933', brick: '#151229', pillar: '#2a2547', pillarTop: '#3b3563',
   paladin: '#9aa6d0', paladinDark: '#5c6490', gold: '#f2c14e', goldLight: '#fff0b0',
   monster: '#d8434b', monsterDark: '#7a1f33', archer: '#9b5de5', archerDark: '#5a2d8c',
-  charger: '#ff7a3c', chargerDark: '#9c3d14',
+  charger: '#ff7a3c', chargerDark: '#9c3d14', soul: '#8fd3ff',
   eye: '#ffe9e0', text: '#c9c3e6', torch: '#ff9a3c', arrow: '#e8d9ff', heart: '#e5394a', heartEmpty: '#3a2540',
+  panel: '#17142b', panelLine: '#2e2950',
 };
 
 // ---------- canvas & échelle ----------
@@ -99,20 +117,23 @@ function toWorld(clientX, clientY) {
 // ---------- état ----------
 const paladin = { x: W / 2, y: H - 40 };
 const shield = { state: 'held', x: 0, y: 0, vx: 0, vy: 0, trail: [] };
-let monsters, arrows, particles, texts, pillars, oldPillars;
+let SH = shieldById(save.equipped);   // bouclier équipé pour la partie
+let monsters, arrows, particles, texts, pillars, oldPillars, wisps;
 let kills, throwKills, hearts, invuln, gameOver, gameOverTime;
 let floor, rules, spawned, floorKills, phase, phaseTime, scroll;
 let spawnTimer, freeze = 0, shake = 0, time = 0, hurtFlash = 0, bannerTime = 0;
 let recordAnnounced, lastRun = null, recordBurstDone = false;
+let runSouls, ward, screen = 'game', armoryMsg = null;
 // tutoriel : compteurs gardés entre les parties
 let throws = 0, recalls = 0, blocks = 0;
 
 function resetGame() {
+  SH = shieldById(save.equipped);
   paladin.x = W / 2; paladin.y = H - 40;
   Object.assign(shield, { state: 'held', trail: [] });
-  monsters = []; arrows = []; particles = []; texts = []; pillars = []; oldPillars = [];
-  kills = 0; throwKills = 0; hearts = CFG.hearts; invuln = 0;
-  gameOver = false; gameOverTime = 0; hurtFlash = 0; scroll = 0;
+  monsters = []; arrows = []; particles = []; texts = []; pillars = []; oldPillars = []; wisps = [];
+  kills = 0; throwKills = 0; hearts = CFG.hearts; invuln = 0; runSouls = 0; ward = false;
+  gameOver = false; gameOverTime = 0; hurtFlash = 0; scroll = 0; screen = 'game';
   recordAnnounced = false; lastRun = null; recordBurstDone = false;
   startFloor(1);
 }
@@ -133,13 +154,16 @@ function startFloor(f) {
   }
 }
 
-// fin de partie : on met à jour le record
+// fin de partie : record + âmes
 function endRun() {
+  for (const w of wisps) runSouls += w.v; // les âmes encore en vol comptent aussi
+  wisps = [];
   const newRecord = floor > save.bestFloor;
-  lastRun = { floor, kills, newRecord, prevBest: save.bestFloor, bestKillsBeaten: kills > save.bestKills };
+  lastRun = { floor, kills, newRecord, prevBest: save.bestFloor, bestKillsBeaten: kills > save.bestKills, souls: runSouls };
   save.runs++;
   save.bestFloor = Math.max(save.bestFloor, floor);
   save.bestKills = Math.max(save.bestKills, kills);
+  save.souls += runSouls;
   writeSave();
 }
 
@@ -148,6 +172,8 @@ function floorCleared() {
   arrows.forEach((a) => burst(a.x, a.y, 3, COL.arrow, 30));
   arrows = [];
   addText(W / 2, H * 0.35, 'Étage nettoyé !', COL.goldLight, 1.3);
+  runSouls += floor;
+  addText(W / 2, H * 0.35 + 14, '+' + floor + ' âmes', COL.soul, 1);
   if (shield.state === 'flying') shield.state = 'recall';
 }
 
@@ -176,7 +202,7 @@ function makePillars(n) {
 // cercle contre rectangle : renvoie la normale de sortie si contact
 function circleRect(cx, cy, r, p) {
   const nx = clamp(cx, p.x, p.x + p.w), ny = clamp(cy, p.y, p.y + p.h);
-  let dx = cx - nx, dy = cy - ny;
+  const dx = cx - nx, dy = cy - ny;
   const d = Math.hypot(dx, dy);
   if (d >= r) return null;
   if (d === 0) { // centre dans le pilier : sortir par le côté le plus proche
@@ -201,7 +227,7 @@ canvas.addEventListener('pointerdown', (e) => {
   input.sx = input.lx = p.x; input.sy = input.ly = p.y;
   input.t0 = performance.now(); input.moved = 0;
   input.aimX = input.aimY = 0;
-  if (gameOver) input.mode = 'restart';
+  if (gameOver) input.mode = 'menu';
   else input.mode = shield.state === 'held' ? 'aim' : 'fly';
 });
 
@@ -227,8 +253,8 @@ function endPointer(e) {
   if (e.pointerId !== input.id) return;
   e.preventDefault();
   const dt = performance.now() - input.t0;
-  if (input.mode === 'restart') {
-    if (gameOver && gameOverTime > 0.8) resetGame();
+  if (input.mode === 'menu') {
+    if (gameOver && gameOverTime > 0.8) menuTap(input.lx, input.ly);
   } else if (input.mode === 'aim' && shield.state === 'held' && phase === 'fight') {
     const len = Math.hypot(input.aimX, input.aimY);
     if (len >= CFG.minDrag) throwShield(input.aimX / len, input.aimY / len);
@@ -247,13 +273,48 @@ function movePaladin(dx, dy) {
   paladin.y = clamp(paladin.y + dy, CFG.moveZoneTop, H - WALL - r);
 }
 
+// ---------- menus (fin de partie, armurerie) ----------
+const inRect = (x, y, r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+const GO_Y = H * 0.3;
+const BTN_REPLAY = { x: W / 2 - 50, y: GO_Y + 150, w: 100, h: 22 };
+const BTN_ARMORY = { x: W / 2 - 42, y: GO_Y + 180, w: 84, h: 18 };
+const BTN_BACK = { x: W / 2 - 40, y: H - 34, w: 80, h: 20 };
+const cardRect = (i) => ({ x: 12, y: 46 + i * 58, w: W - 24, h: 52 });
+
+function menuTap(x, y) {
+  if (screen === 'game') {
+    if (inRect(x, y, BTN_REPLAY)) resetGame();
+    else if (inRect(x, y, BTN_ARMORY)) { screen = 'armory'; armoryMsg = null; }
+  } else if (screen === 'armory') {
+    if (inRect(x, y, BTN_BACK)) { screen = 'game'; return; }
+    SHIELDS.forEach((s, i) => { if (inRect(x, y, cardRect(i))) armoryChoose(s); });
+  }
+}
+
+function armoryChoose(s) {
+  if (save.owned.includes(s.id)) {
+    save.equipped = s.id; writeSave();
+    armoryMsg = { str: s.name + ' équipé', color: COL.goldLight, life: 1.5 };
+  } else if (save.souls >= s.cost) {
+    save.souls -= s.cost; save.owned.push(s.id); save.equipped = s.id; writeSave();
+    armoryMsg = { str: s.name + ' débloqué !', color: s.color, life: 2 };
+    const r = cardRect(SHIELDS.indexOf(s));
+    burst(r.x + 22, r.y + r.h / 2, 24, s.color, 90);
+  } else {
+    armoryMsg = { str: 'Il manque ' + (s.cost - save.souls) + ' âmes', color: COL.heart, life: 1.5 };
+  }
+}
+
+const canBuySomething = () => SHIELDS.some((s) => !save.owned.includes(s.id) && save.souls >= s.cost);
+
 // ---------- bouclier ----------
 function shieldHandPos() { return { x: paladin.x, y: paladin.y - CFG.paladinR - 3 }; }
 
 function throwShield(dx, dy) {
   const h = shieldHandPos();
-  Object.assign(shield, { state: 'flying', x: h.x, y: h.y, vx: dx * CFG.shieldSpeed, vy: dy * CFG.shieldSpeed, trail: [] });
+  Object.assign(shield, { state: 'flying', x: h.x, y: h.y, vx: dx * SH.speed, vy: dy * SH.speed, trail: [] });
   throwKills = 0; throws++;
+  if (SH.ward) ward = true;
 }
 
 function recallShield() {
@@ -261,19 +322,19 @@ function recallShield() {
 }
 
 function catchShield() {
-  shield.state = 'held'; shield.trail = [];
+  shield.state = 'held'; shield.trail = []; ward = false;
   if (throwKills >= 2) addText(paladin.x, paladin.y - 22, 'x' + throwKills + ' !', COL.goldLight, 1 + throwKills * 0.15);
-  burst(paladin.x, paladin.y - 10, 5, COL.gold, 40);
+  burst(paladin.x, paladin.y - 10, 5, SH.color, 40);
 }
 
 function updateShield(dt) {
   if (shield.state === 'held') return;
-  const r = CFG.shieldR;
+  const r = SH.r;
   if (shield.state === 'recall') {
     const h = shieldHandPos();
     const dx = h.x - shield.x, dy = h.y - shield.y, d = Math.hypot(dx, dy);
     if (d < CFG.paladinR + r) { catchShield(); return; }
-    shield.vx = dx / d * CFG.recallSpeed; shield.vy = dy / d * CFG.recallSpeed;
+    shield.vx = dx / d * SH.recall; shield.vy = dy / d * SH.recall;
   }
   shield.x += shield.vx * dt; shield.y += shield.vy * dt;
   if (shield.state === 'flying') {
@@ -291,7 +352,7 @@ function updateShield(dt) {
       if (dot < 0) { shield.vx -= 2 * dot * c.nx; shield.vy -= 2 * dot * c.ny; }
       bounced = true;
     }
-    if (bounced) { burst(shield.x, shield.y, 4, COL.gold, 50); shake = Math.max(shake, CFG.shakeBounce); }
+    if (bounced) { burst(shield.x, shield.y, 4, SH.color, 50); shake = Math.max(shake, CFG.shakeBounce); }
   }
   shield.trail.push({ x: shield.x, y: shield.y });
   if (shield.trail.length > 10) shield.trail.shift();
@@ -327,7 +388,7 @@ function spawnMonster() {
   spawned++;
 }
 
-function hitMonster(m) {
+function hitMonster(m, fromBlast = false) {
   m.hp--; m.hitCd = CFG.hitCooldown; m.flash = 0.12;
   freeze = Math.max(freeze, CFG.hitStop); shake = Math.max(shake, CFG.shakeHit);
   m.y -= 6; // petit recul
@@ -336,17 +397,32 @@ function hitMonster(m) {
     m.dead = true; kills++; floorKills++; throwKills++;
     const c = m.type === 'archer' ? COL.archer : m.type === 'charger' ? COL.charger : COL.monster;
     burst(m.x, m.y, 12, c, 90);
-    addText(m.x, m.y - 8, '+1', COL.text, 1);
+    dropSoul(m);
+    if (SH.fire && !fromBlast) blast(m.x, m.y);
   } else {
     burst(m.x, m.y, 5, COL.goldLight, 60);
   }
 }
 
+// Bouclier de Braise : explosion qui blesse les voisins (pas de réaction en chaîne)
+function blast(x, y) {
+  burst(x, y, 22, SH.color, 130);
+  particles.push({ ring: true, x, y, r: 4, max: 0.3, life: 0.3, color: SH.color });
+  shake = Math.max(shake, 4);
+  for (const o of monsters) {
+    if (!o.dead && Math.hypot(o.x - x, o.y - y) < CFG.blastRadius + o.r) hitMonster(o, true);
+  }
+}
+
+function dropSoul(m) {
+  const v = CFG.soulValue[m.type] || 1;
+  wisps.push({ x: m.x, y: m.y, v, t: 0, sx: m.x, sy: m.y });
+}
+
 function updateMonsters(dt) {
   if (phase === 'fight') {
     spawnTimer -= dt;
-    const alive = monsters.length;
-    if (spawnTimer <= 0 && spawned < rules.quota && alive < rules.maxAlive) {
+    if (spawnTimer <= 0 && spawned < rules.quota && monsters.length < rules.maxAlive) {
       spawnMonster(); spawnTimer = rules.spawnEvery * rand(0.7, 1.3);
     }
   }
@@ -368,10 +444,10 @@ function updateMonsters(dt) {
       if (m.x < WALL + m.r || m.x > W - WALL - m.r) m.x = goLeft ? p.x + p.w + m.r : p.x - m.r;
     }
     // bouclier en main : il repousse le monstre
-    if (shield.state === 'held' && Math.hypot(m.x - hand.x, m.y - hand.y) < m.r + CFG.shieldR) {
+    if (shield.state === 'held' && Math.hypot(m.x - hand.x, m.y - hand.y) < m.r + SH.r) {
       m.y -= CFG.blockKnock; m.flash = 0.08;
       if (m.mode === 'dash') { m.mode = 'walk'; m.y -= 10; }
-      burst(hand.x, hand.y - 3, 5, COL.gold, 50); shake = Math.max(shake, 2);
+      burst(hand.x, hand.y - 3, 5, SH.color, 50); shake = Math.max(shake, 2);
     } else if (Math.hypot(m.x - paladin.x, m.y - paladin.y) < m.r + CFG.paladinR) {
       if (hurtPaladin()) { m.y -= 26; if (m.mode === 'dash') m.mode = 'walk'; }
     }
@@ -424,9 +500,9 @@ function updateArrows(dt) {
     if (pillars.some((p) => a.x > p.x && a.x < p.x + p.w && a.y > p.y && a.y < p.y + p.h)) {
       a.dead = true; burst(a.x, a.y, 3, COL.pillarTop, 30); continue;
     }
-    if (shield.state === 'held' && Math.hypot(a.x - hand.x, a.y - hand.y) < CFG.shieldR + 2) {
+    if (shield.state === 'held' && Math.hypot(a.x - hand.x, a.y - hand.y) < SH.r + 2) {
       a.dead = true; blocks++;
-      burst(a.x, a.y, 6, COL.gold, 60); shake = Math.max(shake, 1.5);
+      burst(a.x, a.y, 6, SH.color, 60); shake = Math.max(shake, 1.5);
       if (blocks <= 2) addText(hand.x, hand.y - 14, 'Bloqué !', COL.goldLight, 0.9);
     } else if (Math.hypot(a.x - paladin.x, a.y - paladin.y) < CFG.paladinR + 1) {
       a.dead = true; hurtPaladin();
@@ -436,9 +512,17 @@ function updateArrows(dt) {
   arrows = arrows.filter((a) => !a.dead);
 }
 
-// renvoie true si le coup a porté
+// renvoie true si le coup a porté (ou a été absorbé par l'aura)
 function hurtPaladin() {
   if (invuln > 0 || gameOver) return false;
+  if (ward && shield.state !== 'held') { // aura du Sanctuaire
+    ward = false; invuln = 0.6;
+    burst(paladin.x, paladin.y, 16, SH.color, 80);
+    particles.push({ ring: true, x: paladin.x, y: paladin.y, r: 6, max: 0.35, life: 0.35, color: SH.color });
+    addText(paladin.x, paladin.y - 20, 'Protégé !', SH.light, 0.9);
+    shake = Math.max(shake, 2);
+    return true;
+  }
   hearts--; invuln = CFG.invulnTime; hurtFlash = 0.3;
   freeze = Math.max(freeze, CFG.hurtStop); shake = Math.max(shake, 6);
   burst(paladin.x, paladin.y, 10, COL.heart, 70);
@@ -462,6 +546,8 @@ function updateFloor(dt) {
 }
 
 // ---------- effets ----------
+const SOUL_HUD = { x: W - WALL - 22, y: WALL + 20 };
+
 function burst(x, y, n, color, speed) {
   for (let i = 0; i < n; i++) {
     const a = Math.random() * Math.PI * 2, s = speed * rand(0.3, 1);
@@ -471,18 +557,32 @@ function burst(x, y, n, color, speed) {
 function addText(x, y, str, color, size) { texts.push({ x, y, str, color, size, life: 0.9 }); }
 
 function updateFx(dt) {
-  for (const p of particles) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.9; p.vy *= 0.9; p.life -= dt; }
+  for (const p of particles) {
+    p.life -= dt;
+    if (p.ring) { p.r += 140 * dt; continue; }
+    p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.9; p.vy *= 0.9;
+  }
   particles = particles.filter((p) => p.life > 0);
   for (const t of texts) { t.y -= 20 * dt; t.life -= dt; }
   texts = texts.filter((t) => t.life > 0);
+  // âmes : elles flottent un instant puis filent vers le compteur
+  for (const w of wisps) {
+    w.t += dt;
+    if (w.t < 0.25) { w.y -= 25 * dt; w.sx = w.x; w.sy = w.y; continue; }
+    const k = Math.min(1, (w.t - 0.25) / 0.45), e = k * k;
+    w.x = w.sx + (SOUL_HUD.x - w.sx) * e; w.y = w.sy + (SOUL_HUD.y - w.sy) * e;
+    if (k >= 1) { w.done = true; runSouls += w.v; }
+  }
+  wisps = wisps.filter((w) => !w.done);
   shake = Math.max(0, shake - dt * 20);
   hurtFlash = Math.max(0, hurtFlash - dt);
   invuln = Math.max(0, invuln - dt);
+  if (armoryMsg) { armoryMsg.life -= dt; if (armoryMsg.life <= 0) armoryMsg = null; }
 }
 
 // ---------- aperçu de visée (avec rebonds, piliers compris) ----------
 function aimPreview(dx, dy) {
-  const pts = [], r = CFG.shieldR;
+  const pts = [], r = SH.r;
   let { x, y } = shieldHandPos(), vx = dx, vy = dy;
   for (let i = 0; i < 70; i++) {
     x += vx * 4; y += vy * 4;
@@ -507,6 +607,8 @@ function draw() {
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   const sx = (Math.random() - 0.5) * shake * 2, sy = (Math.random() - 0.5) * shake * 2;
   ctx.setTransform(scale * dpr, 0, 0, scale * dpr, (offX + sx * scale) * dpr, (offY + sy * scale) * dpr);
+
+  if (screen === 'armory') { drawArmory(); return; }
 
   // salle (les briques et les torches défilent pendant la montée)
   ctx.fillStyle = COL.bg; ctx.fillRect(0, 0, W, H);
@@ -565,34 +667,46 @@ function draw() {
     const len = Math.hypot(input.aimX, input.aimY);
     if (len >= 3) {
       const ok = len >= CFG.minDrag;
-      ctx.fillStyle = ok ? 'rgba(242,193,78,0.7)' : 'rgba(201,195,230,0.3)';
+      ctx.fillStyle = ok ? SH.color : 'rgba(201,195,230,0.3)';
+      ctx.globalAlpha = ok ? 0.75 : 1;
       for (const p of aimPreview(input.aimX / len, input.aimY / len)) ctx.fillRect(p.x - 1, p.y - 1, 2, 2);
+      ctx.globalAlpha = 1;
     }
   }
 
   // traînée + bouclier en vol
   if (shield.state !== 'held') {
     shield.trail.forEach((p, i) => {
-      ctx.fillStyle = `rgba(242,193,78,${(i / shield.trail.length) * 0.45})`;
-      circle(p.x, p.y, CFG.shieldR * (0.4 + 0.6 * i / shield.trail.length));
+      ctx.globalAlpha = (i / shield.trail.length) * 0.45; ctx.fillStyle = SH.color;
+      circle(p.x, p.y, SH.r * (0.4 + 0.6 * i / shield.trail.length));
     });
-    drawShield(shield.x, shield.y, time * (shield.state === 'recall' ? -25 : 18));
+    ctx.globalAlpha = 1;
+    drawShield(shield.x, shield.y, time * (shield.state === 'recall' ? -25 : 18), SH, SH.r);
   }
 
   // paladin (clignote pendant l'invincibilité)
   const blink = invuln > 0 && Math.floor(time * 16) % 2 === 0;
   if (!gameOver && !blink) {
+    if (ward && shield.state !== 'held') { // aura du Sanctuaire
+      ctx.strokeStyle = SH.color; ctx.globalAlpha = 0.45 + Math.sin(time * 8) * 0.2; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(paladin.x, paladin.y - 2, 11, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
+    }
     ctx.fillStyle = hurtFlash > 0 ? COL.monster : COL.paladinDark;
     ctx.fillRect(paladin.x - 6, paladin.y - 2, 12, 9);
     ctx.fillStyle = hurtFlash > 0 ? '#ff8080' : COL.paladin;
     circle(paladin.x, paladin.y - 4, 5);
     ctx.fillStyle = '#2a2d45'; ctx.fillRect(paladin.x - 3, paladin.y - 5, 6, 1.5); // visière
-    if (shield.state === 'held') { const h = shieldHandPos(); drawShield(h.x, h.y, 0); }
+    if (shield.state === 'held') { const h = shieldHandPos(); drawShield(h.x, h.y, 0, SH, SH.r); }
+  }
+
+  // âmes qui volent
+  for (const w of wisps) {
+    ctx.fillStyle = COL.soul; ctx.globalAlpha = 0.35; circle(w.x, w.y, 3.5);
+    ctx.globalAlpha = 1; circle(w.x, w.y, 1.6);
   }
 
   // effets
-  for (const p of particles) { ctx.globalAlpha = Math.max(0, p.life / p.max); ctx.fillStyle = p.color; ctx.fillRect(p.x - 1, p.y - 1, 2, 2); }
-  ctx.globalAlpha = 1;
+  drawParticles();
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   for (const t of texts) {
     ctx.globalAlpha = Math.min(1, t.life * 2); ctx.fillStyle = t.color;
@@ -608,6 +722,15 @@ function draw() {
   if (gameOver) drawGameOver();
 }
 
+function drawParticles() {
+  for (const p of particles) {
+    ctx.globalAlpha = Math.max(0, p.life / p.max);
+    if (p.ring) { ctx.strokeStyle = p.color; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.stroke(); }
+    else { ctx.fillStyle = p.color; ctx.fillRect(p.x - 1, p.y - 1, 2, 2); }
+  }
+  ctx.globalAlpha = 1;
+}
+
 function drawHud() {
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left'; ctx.fillStyle = COL.text; ctx.font = 'bold 9px system-ui, sans-serif';
@@ -618,6 +741,10 @@ function drawHud() {
     ctx.fillText('Record ' + Math.max(save.bestFloor, floor), WALL + 4, WALL + 19);
   }
   for (let i = 0; i < CFG.hearts; i++) drawHeart(W - WALL - 10 - i * 12, WALL + 9, i < hearts);
+  // âmes de la partie
+  ctx.fillStyle = COL.soul; circle(SOUL_HUD.x, SOUL_HUD.y, 2);
+  ctx.textAlign = 'left'; ctx.font = 'bold 7px system-ui, sans-serif';
+  ctx.fillText(String(runSouls), SOUL_HUD.x + 5, SOUL_HUD.y + 0.5);
   // jauge de l'étage : monstres restants
   if (phase === 'fight') {
     const bw = 60, bx = W / 2 - bw / 2, by = WALL + 6;
@@ -678,10 +805,19 @@ function drawHeart(x, y, full) {
   ctx.beginPath(); ctx.moveTo(x - 4.6, y - 0.5); ctx.lineTo(x + 4.6, y - 0.5); ctx.lineTo(x, y + 4.5); ctx.closePath(); ctx.fill();
 }
 
+function drawButton(r, label, main, badge) {
+  ctx.fillStyle = main ? COL.gold : COL.panel; ctx.fillRect(r.x, r.y, r.w, r.h);
+  ctx.strokeStyle = main ? COL.goldLight : COL.panelLine; ctx.lineWidth = 1; ctx.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
+  ctx.fillStyle = main ? '#1a1300' : COL.text; ctx.font = `bold ${main ? 10 : 8}px system-ui, sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(label, r.x + r.w / 2, r.y + r.h / 2 + 0.5);
+  if (badge) { ctx.fillStyle = COL.soul; ctx.globalAlpha = 0.7 + Math.sin(time * 6) * 0.3; circle(r.x + r.w - 3, r.y + 3, 3); ctx.globalAlpha = 1; }
+}
+
 function drawGameOver() {
-  ctx.fillStyle = `rgba(7,6,13,${Math.min(0.8, gameOverTime * 1.5)})`; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = `rgba(7,6,13,${Math.min(0.85, gameOverTime * 1.5)})`; ctx.fillRect(0, 0, W, H);
   if (gameOverTime < 0.4 || !lastRun) return;
-  const cy = H * 0.3;
+  const cy = GO_Y;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillStyle = COL.heart; ctx.font = 'bold 15px system-ui, sans-serif';
   ctx.fillText('Tombé au combat', W / 2, cy);
@@ -711,21 +847,71 @@ function drawGameOver() {
 
   // détails
   ctx.fillStyle = COL.text; ctx.font = '9px system-ui, sans-serif';
-  ctx.fillText('Monstres vaincus : ' + lastRun.kills + (lastRun.bestKillsBeaten ? '  ★' : ''), W / 2, cy + 96);
+  ctx.fillText('Monstres vaincus : ' + lastRun.kills + (lastRun.bestKillsBeaten ? '  ★' : ''), W / 2, cy + 94);
+  ctx.fillStyle = COL.soul; ctx.font = 'bold 9px system-ui, sans-serif';
+  ctx.fillText('+' + lastRun.souls + ' âmes  (total ' + save.souls + ')', W / 2, cy + 110);
   ctx.fillStyle = 'rgba(201,195,230,0.55)'; ctx.font = '7px system-ui, sans-serif';
-  ctx.fillText('Meilleur total : ' + save.bestKills + ' · Parties : ' + save.runs, W / 2, cy + 110);
+  ctx.fillText('Meilleur total : ' + save.bestKills + ' · Parties : ' + save.runs, W / 2, cy + 124);
+
+  drawParticles(); // les étincelles du record par-dessus le voile
 
   if (gameOverTime > 0.8) {
-    ctx.globalAlpha = 0.6 + Math.sin(time * 4) * 0.3; ctx.fillStyle = COL.gold; ctx.font = '8px system-ui, sans-serif';
-    ctx.fillText('Touche pour recommencer', W / 2, cy + 140);
-    ctx.globalAlpha = 1;
+    drawButton(BTN_REPLAY, 'Rejouer', true);
+    drawButton(BTN_ARMORY, 'Armurerie', false, canBuySomething());
   }
 }
 
-function drawShield(x, y, angle) {
+function drawArmory() {
+  ctx.fillStyle = COL.bg; ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = COL.goldLight; ctx.font = 'bold 14px system-ui, sans-serif';
+  ctx.fillText('Armurerie', W / 2, 18);
+  ctx.fillStyle = COL.soul; ctx.font = 'bold 9px system-ui, sans-serif';
+  ctx.fillText(save.souls + ' âmes', W / 2, 33);
+
+  SHIELDS.forEach((s, i) => {
+    const r = cardRect(i);
+    const owned = save.owned.includes(s.id), equipped = save.equipped === s.id;
+    const affordable = !owned && save.souls >= s.cost;
+    ctx.fillStyle = COL.panel; ctx.fillRect(r.x, r.y, r.w, r.h);
+    ctx.strokeStyle = equipped ? COL.gold : affordable ? COL.soul : COL.panelLine;
+    ctx.lineWidth = equipped ? 1.5 : 1; ctx.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
+
+    ctx.globalAlpha = owned || affordable ? 1 : 0.45;
+    drawShield(r.x + 20, r.y + r.h / 2, owned ? 0 : time * 0.6, s, 10);
+    ctx.globalAlpha = 1;
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = owned ? COL.goldLight : COL.text; ctx.font = 'bold 8px system-ui, sans-serif';
+    ctx.fillText(s.name, r.x + 38, r.y + 11);
+    ctx.fillStyle = 'rgba(201,195,230,0.75)'; ctx.font = '6.5px system-ui, sans-serif';
+    ctx.fillText(s.desc[0], r.x + 38, r.y + 23);
+    ctx.fillText(s.desc[1], r.x + 38, r.y + 31);
+
+    let status, color;
+    if (equipped) { status = 'Équipé'; color = COL.gold; }
+    else if (owned) { status = 'Toucher pour équiper'; color = COL.text; }
+    else { status = s.cost + ' âmes'; color = affordable ? COL.soul : COL.heart; }
+    ctx.fillStyle = color; ctx.font = 'bold 7px system-ui, sans-serif';
+    ctx.fillText(status, r.x + 38, r.y + 43);
+  });
+
+  drawParticles();
+  if (armoryMsg) {
+    ctx.globalAlpha = Math.min(1, armoryMsg.life * 2); ctx.textAlign = 'center';
+    ctx.fillStyle = armoryMsg.color; ctx.font = 'bold 8px system-ui, sans-serif';
+    ctx.fillText(armoryMsg.str, W / 2, H - 46);
+    ctx.globalAlpha = 1;
+  }
+  drawButton(BTN_BACK, 'Retour', false);
+}
+
+function drawShield(x, y, angle, s, r) {
   ctx.save(); ctx.translate(x, y); ctx.rotate(angle);
-  ctx.fillStyle = COL.gold; circle(0, 0, CFG.shieldR);
-  ctx.fillStyle = COL.goldLight; ctx.fillRect(-1, -CFG.shieldR + 1.5, 2, CFG.shieldR * 2 - 3); ctx.fillRect(-CFG.shieldR + 1.5, -1, CFG.shieldR * 2 - 3, 2);
+  ctx.fillStyle = s.color; circle(0, 0, r);
+  ctx.fillStyle = s.light;
+  const k = r - 1.5;
+  ctx.fillRect(-1, -k, 2, k * 2); ctx.fillRect(-k, -1, k * 2, 2);
   ctx.restore();
 }
 

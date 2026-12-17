@@ -72,14 +72,33 @@ ombres qui virent vers le bleu, lumières vers le jaune :
 
 ## 5. Character Design Direction
 
-- **Paladin** (16×18) : vu de dos (il fait face aux monstres, vers le haut). Heaume à crête dorée,
-  grosses épaulières d'acier liserées d'or, cape bleue avec croix dorée, ourlet doré.
-  Le bouclier tenu est dessiné par-dessus, au-dessus du heaume. 2 images : la cape ondule.
+Tous les personnages ont une base générée avec **PixelLab** (pixen), puis ramenée à la palette du jeu
+(rampes de 4 teintes par famille de couleurs, pixels isolés retirés, lumière en haut à gauche).
+Aperçu : `design/art/previews/sprites_pixellab_sheet.png`.
+
+- **Paladin** (16×22) : vu de dos (il fait face aux monstres, vers le haut). Heaume d'acier à crête dorée,
+  grosses épaulières, cape bleue à croix dorée, ourlet doré. Le bouclier tenu est dessiné par-dessus.
+  2 images : une jambe se lève.
 - **Monstres** : vus de face (ils descendent vers le paladin), yeux clairs bien visibles.
-  - Goule (16×15) : tête chauve basse entre de hautes épaules, longs bras, griffes blanches.
-  - Brute (20×20), Archer (14×14, arc à part 9×4), Chargeur (12×12) : voir section 3.
+  - Goule (18×18) : tête basse entre de hautes épaules, longs bras, griffes blanches.
+  - Brute (24×22) : gros bloc à cornes, poings énormes, yeux jaunes.
+  - Chargeur (14×14) : bête basse à cornes et défenses ; ses yeux et défenses virent à l'or avant la charge.
+  - Archer maudit (22×24) : capuche en pointe éclairée à gauche, visage noir, arc horizontal tenu à deux
+    mains ; 3 images : 2 de marche (la pointe oscille), 1 de visée (yeux rouges, flèche encochée).
   - 2 images de marche chacun (une jambe levée d'1 pixel), 2 à 4 images/s, 12 quand le chargeur fonce.
 - **Variantes rares** : même dessin, autre rampe de 4 teintes (échange de palette) + halo.
+
+### Effets visuels
+
+Faits avec le VFX Creator de **PixelLab** (presets réduits à l'échelle du jeu), stockés dans `FX` de
+`paladin/sprites.js` en chiffres 1-4 : la rampe est choisie au moment du dessin. Aperçu :
+`design/art/previews/vfx_pixellab_sheet.png`.
+
+- **Impact** (`hit`, 5 images) : éclair + rayons, aux couleurs du bouclier équipé (coups, blocages).
+- **Disparition** (`poof`, 5 images) : bouffée aux couleurs du monstre vaincu.
+- **Explosion** (`blast`, 7 images) : Bouclier de Braise, onde + flamme + fumée violette.
+- Particules : jamais de fondu transparent, elles parcourent leur rampe du clair au sombre ;
+  les débris tombent (gravité). Poussière lumineuse très discrète dans la tour.
 
 ## 6. Environment Design Language
 

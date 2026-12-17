@@ -34,6 +34,7 @@ const CFG = {
   chargerDashSpeed: 95,
   chargerDashTime: 1.1,
 
+  introTime: 0.55,      // entrée du paladin en début de partie
   climbTime: 1.0,        // durée du défilement entre deux étages
   floorBanner: 1.4,      // durée d'affichage « Étage N »
   healEvery: 5,          // un cœur regagné tous les N étages
@@ -72,7 +73,7 @@ const BESTIARY = [
   { id: 'brute_rare', type: 'brute', rare: true, name: 'Brute de fer',
     desc: ['Bardée de fer, elle encaisse.', 'Rare : +1 PV, 5x les âmes.'] },
   { id: 'archer', type: 'archer', rare: false, name: 'Archer maudit',
-    desc: ['Il tire depuis les hauteurs.', 'Son arc brille avant le tir.'] },
+    desc: ['Il tire depuis les hauteurs.', 'Ses yeux rougissent avant le tir.'] },
   { id: 'archer_rare', type: 'archer', rare: true, name: 'Archer spectral',
     desc: ['Un archer devenu pur esprit.', 'Rare : +1 PV, 5x les âmes.'] },
   { id: 'charger', type: 'charger', rare: false, name: 'Chargeur',
@@ -123,6 +124,8 @@ const COL = {
   gold: PAL.g, goldLight: PAL.G, text: '#c9c3e6', heart: PAL.R, soul: PAL.u, soulLight: PAL.W,
   panel: '#17142b', panelLine: '#2e2950', arrow: PAL.A, letterbox: '#07060d',
 };
+const ARROW_RAMP = [PAL.b, PAL.a, PAL.A];                // éclats de flèche
+const HURT_RAMP = ['#5a1424', PAL.r, PAL.R, PAL.P];          // coup reçu
 const FONT = 'system-ui, sans-serif';
 const FONT_TITLE = 'Georgia, "Times New Roman", serif';
 
@@ -161,22 +164,24 @@ const bgCanvas = buildBackground(W, H, WALL);
 const paladin = { x: W / 2, y: H - 40 };
 const shield = { state: 'held', x: 0, y: 0, vx: 0, vy: 0, trail: [] };
 let SH = shieldById(save.equipped);   // bouclier équipé pour la partie
-let monsters, arrows, particles, texts, pillars, oldPillars, wisps;
+let monsters, arrows, particles, texts, pillars, oldPillars, wisps, fxs, motes;
 let kills, throwKills, hearts, invuln, gameOver, gameOverTime;
 let floor, rules, spawned, floorKills, phase, phaseTime, scroll;
 let spawnTimer, freeze = 0, shake = 0, time = 0, hurtFlash = 0, bannerTime = 0;
 let recordAnnounced, lastRun = null, recordBurstDone = false;
-let runSouls, ward, screen = 'game', armoryMsg = null, beastSel = null;
+let runSouls, ward, screen = 'game', armoryMsg = null, beastSel = null, screenFade = 0, intro = 0;
+function goScreen(s) { screen = s; screenFade = 1; }
 // tutoriel : compteurs gardés entre les parties
 let throws = 0, recalls = 0, blocks = 0;
 
 function resetGame() {
   SH = shieldById(save.equipped);
+  if (!motes) motes = Array.from({ length: 14 }, () => ({ x: rand(WALL + 2, W - WALL - 2), y: rand(WALL, H - WALL), vy: -rand(2, 5), ph: Math.random() * 6.28 }));
   paladin.x = W / 2; paladin.y = H - 40;
   Object.assign(shield, { state: 'held', trail: [] });
-  monsters = []; arrows = []; particles = []; texts = []; pillars = []; oldPillars = []; wisps = [];
+  monsters = []; arrows = []; particles = []; texts = []; pillars = []; oldPillars = []; wisps = []; fxs = [];
   kills = 0; throwKills = 0; hearts = CFG.hearts; invuln = 0; runSouls = 0; ward = false;
-  gameOver = false; gameOverTime = 0; hurtFlash = 0; scroll = 0; screen = 'game';
+  gameOver = false; gameOverTime = 0; hurtFlash = 0; scroll = 0; goScreen('game'); intro = CFG.introTime;
   recordAnnounced = false; lastRun = null; recordBurstDone = false;
   startFloor(1);
 }
@@ -193,7 +198,7 @@ function startFloor(f) {
   if (!recordAnnounced && save.bestFloor > 0 && f > save.bestFloor) {
     recordAnnounced = true;
     texts.push({ x: W / 2, y: H * 0.3 + 22, str: 'Nouveau record !', color: COL.gold, size: 1.1, life: 2 });
-    burst(W / 2, H * 0.3, 24, COL.gold, 100);
+    burst(W / 2, H * 0.3, 24, SHIELD_RAMPS.novice, 100, true);
   }
 }
 
@@ -212,7 +217,7 @@ function endRun() {
 
 function floorCleared() {
   phase = 'clearing'; phaseTime = 0;
-  arrows.forEach((a) => burst(a.x, a.y, 3, COL.arrow, 30));
+  arrows.forEach((a) => burst(a.x, a.y, 3, ARROW_RAMP, 30));
   arrows = [];
   addText(W / 2, H * 0.35, 'Étage nettoyé !', COL.goldLight, 1.3);
   runSouls += floor;
@@ -298,7 +303,7 @@ function endPointer(e) {
   const dt = performance.now() - input.t0;
   if (input.mode === 'menu') {
     if (gameOver && gameOverTime > 0.8) menuTap(input.lx, input.ly);
-  } else if (input.mode === 'aim' && shield.state === 'held' && phase === 'fight') {
+  } else if (input.mode === 'aim' && shield.state === 'held' && phase === 'fight' && intro === 0) {
     const len = Math.hypot(input.aimX, input.aimY);
     if (len >= CFG.minDrag) throwShield(input.aimX / len, input.aimY / len);
   } else if (input.mode === 'fly' && dt <= CFG.tapMaxMs && input.moved <= CFG.tapMaxMove) {
@@ -313,32 +318,32 @@ document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: fal
 function movePaladin(dx, dy) {
   const r = CFG.paladinR;
   paladin.x = clamp(paladin.x + dx, WALL + r, W - WALL - r);
-  paladin.y = clamp(paladin.y + dy, CFG.moveZoneTop, H - WALL - r);
+  paladin.y = clamp(paladin.y + dy, CFG.moveZoneTop, H - WALL - 13);
 }
 
 // ---------- menus (fin de partie, armurerie, bestiaire) ----------
 const inRect = (x, y, r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
 const GO_Y = H * 0.3;
 const BTN_REPLAY = { x: W / 2 - 50, y: GO_Y + 150, w: 100, h: 22 };
-const BTN_ARMORY = { x: W / 2 - 80, y: GO_Y + 180, w: 76, h: 18 };
-const BTN_BESTIARY = { x: W / 2 + 4, y: GO_Y + 180, w: 76, h: 18 };
-const BTN_BACK = { x: W / 2 - 40, y: H - 34, w: 80, h: 20 };
+const BTN_ARMORY = { x: W / 2 - 80, y: GO_Y + 178, w: 76, h: 21 };
+const BTN_BESTIARY = { x: W / 2 + 4, y: GO_Y + 178, w: 76, h: 21 };
+const BTN_BACK = { x: W / 2 - 40, y: H - 35, w: 80, h: 22 };
 const cardRect = (i) => ({ x: 12, y: 46 + i * 58, w: W - 24, h: 52 });
 const beastCardRect = (i) => ({ x: 12 + (i % 2) * 80, y: 42 + Math.floor(i / 2) * 54, w: 76, h: 50 });
 
 function menuTap(x, y) {
   if (screen === 'game') {
     if (inRect(x, y, BTN_REPLAY)) resetGame();
-    else if (inRect(x, y, BTN_ARMORY)) { screen = 'armory'; armoryMsg = null; }
+    else if (inRect(x, y, BTN_ARMORY)) { goScreen('armory'); armoryMsg = null; }
     else if (inRect(x, y, BTN_BESTIARY)) {
-      screen = 'bestiary'; beastSel = null;
+      goScreen('bestiary'); beastSel = null;
       if (save.bestiaryNew) { save.bestiaryNew = false; writeSave(); }
     }
   } else if (screen === 'bestiary') {
-    if (inRect(x, y, BTN_BACK)) { screen = 'game'; return; }
+    if (inRect(x, y, BTN_BACK)) { goScreen('game'); return; }
     BESTIARY.forEach((b, i) => { if (inRect(x, y, beastCardRect(i))) beastSel = b.id; });
   } else if (screen === 'armory') {
-    if (inRect(x, y, BTN_BACK)) { screen = 'game'; return; }
+    if (inRect(x, y, BTN_BACK)) { goScreen('game'); return; }
     SHIELDS.forEach((s, i) => { if (inRect(x, y, cardRect(i))) armoryChoose(s); });
   }
 }
@@ -351,7 +356,7 @@ function armoryChoose(s) {
     save.souls -= s.cost; save.owned.push(s.id); save.equipped = s.id; writeSave();
     armoryMsg = { str: s.name + ' débloqué !', color: s.color, life: 2 };
     const r = cardRect(SHIELDS.indexOf(s));
-    burst(r.x + 22, r.y + r.h / 2, 24, s.color, 90);
+    burst(r.x + 22, r.y + r.h / 2, 24, SHIELD_RAMPS[s.id], 90, true);
   } else {
     armoryMsg = { str: 'Il manque ' + (s.cost - save.souls) + ' âmes', color: COL.heart, life: 1.5 };
   }
@@ -376,7 +381,7 @@ function recallShield() {
 function catchShield() {
   shield.state = 'held'; shield.trail = []; ward = false;
   if (throwKills >= 2) addText(paladin.x, paladin.y - 22, 'x' + throwKills + ' !', COL.goldLight, 1 + throwKills * 0.15);
-  burst(paladin.x, paladin.y - 10, 5, SH.color, 40);
+  burst(paladin.x, paladin.y - 10, 5, SHIELD_RAMPS[SH.id], 40);
 }
 
 function updateShield(dt) {
@@ -404,7 +409,7 @@ function updateShield(dt) {
       if (dot < 0) { shield.vx -= 2 * dot * c.nx; shield.vy -= 2 * dot * c.ny; }
       bounced = true;
     }
-    if (bounced) { burst(shield.x, shield.y, 4, SH.light, 50); shake = Math.max(shake, CFG.shakeBounce); }
+    if (bounced) { burst(shield.x, shield.y, 4, SHIELD_RAMPS[SH.id], 50); shake = Math.max(shake, CFG.shakeBounce); }
   }
   shield.trail.push({ x: shield.x, y: shield.y });
   if (shield.trail.length > 10) shield.trail.shift();
@@ -415,7 +420,7 @@ function updateShield(dt) {
   }
   // le bouclier en vol détruit les flèches qu'il croise
   for (const a of arrows) {
-    if (!a.dead && Math.hypot(a.x - shield.x, a.y - shield.y) < r + 2) { a.dead = true; burst(a.x, a.y, 4, COL.arrow, 40); }
+    if (!a.dead && Math.hypot(a.x - shield.x, a.y - shield.y) < r + 2) { a.dead = true; burst(a.x, a.y, 4, ARROW_RAMP, 40); }
   }
 }
 
@@ -426,7 +431,7 @@ function spawnMonster() {
   if (roll < rules.archer) type = 'archer';
   else if (roll < rules.archer + rules.brute) type = 'brute';
   else if (roll < rules.archer + rules.brute + rules.charger) type = 'charger';
-  const r = type === 'brute' ? 10 : type === 'charger' ? 6 : 7;
+  const r = type === 'brute' ? 10 : type === 'charger' ? 6 : type === 'archer' ? 8 : 7;
   let speed = CFG.monsterSpeed * rules.speedMul * rand(0.8, 1.3);
   if (type === 'brute') speed *= 0.7;
   if (type === 'archer') speed *= 2;
@@ -446,7 +451,7 @@ function spawnMonster() {
 function beastEntry(id) { return save.bestiary[id] || (save.bestiary[id] = { seen: false, kills: 0 }); }
 function registerSeen(m) {
   const id = beastId(m), e = beastEntry(id);
-  if (m.rare) { addText(m.x, 24, 'Rare !', beastLight(id), 1); burst(m.x, 14, 10, beastLight(id), 50); }
+  if (m.rare) { addText(clamp(m.x, 30, W - 30), 40, 'Rare !', beastLight(id), 1); burst(m.x, 30, 10, MONSTER_RAMPS[id], 50); }
   if (!e.seen) { e.seen = true; save.bestiaryNew = true; }
 }
 function registerKill(m) {
@@ -467,20 +472,22 @@ function hitMonster(m, fromBlast = false) {
   if (m.hp <= 0) {
     m.dead = true; kills++; floorKills++; throwKills++;
     const id = beastId(m);
-    burst(m.x, m.y, m.rare ? 24 : 12, beastColor(id), m.rare ? 120 : 90);
-    burst(m.x, m.y, m.rare ? 8 : 4, beastLight(id), 60);
+    spawnFx('poof', m.x, m.y, MONSTER_RAMPS[id]);
+    spawnFx('hit', m.x, m.y, SHIELD_RAMPS[SH.id]);
+    burst(m.x, m.y, m.rare ? 18 : 9, MONSTER_RAMPS[id], m.rare ? 110 : 80, true);
     registerKill(m);
     dropSoul(m);
     if (SH.fire && !fromBlast) blast(m.x, m.y);
   } else {
-    burst(m.x, m.y, 5, COL.goldLight, 60);
+    spawnFx('hit', m.x, m.y, SHIELD_RAMPS[SH.id]);
+    burst(m.x, m.y, 5, SHIELD_RAMPS[SH.id], 60);
   }
 }
 
 // Bouclier de Braise : explosion qui blesse les voisins (pas de réaction en chaîne)
 function blast(x, y) {
-  burst(x, y, 22, SH.color, 130);
-  particles.push({ ring: true, x, y, r: 4, max: 0.3, life: 0.3, color: SH.light });
+  spawnFx('blast', x, y, SHIELD_RAMPS.braise);
+  burst(x, y, 12, SHIELD_RAMPS.braise, 110, true);
   shake = Math.max(shake, 4);
   for (const o of monsters) {
     if (!o.dead && Math.hypot(o.x - x, o.y - y) < CFG.blastRadius + o.r) hitMonster(o, true);
@@ -525,7 +532,7 @@ function updateMonsters(dt) {
     if (shield.state === 'held' && Math.hypot(m.x - hand.x, m.y - hand.y) < m.r + SH.r) {
       m.y -= CFG.blockKnock; m.flash = 0.08;
       if (m.mode === 'dash') { m.mode = 'walk'; m.y -= 10; }
-      burst(hand.x, hand.y - 3, 5, SH.light, 50); shake = Math.max(shake, 2);
+      burst(hand.x, hand.y - 3, 5, SHIELD_RAMPS[SH.id], 50); spawnFx('hit', hand.x, hand.y - 3, SHIELD_RAMPS[SH.id]); shake = Math.max(shake, 2);
     } else if (Math.hypot(m.x - paladin.x, m.y - paladin.y) < m.r + CFG.paladinR) {
       if (hurtPaladin()) { m.y -= 26; if (m.mode === 'dash') m.mode = 'walk'; }
     }
@@ -545,7 +552,7 @@ function updateArcher(m, dt) {
   if (m.fireTimer <= 0) {
     m.fireTimer = rules.archerFireEvery * rand(0.8, 1.2);
     const dx = paladin.x - m.x, dy = paladin.y - m.y, d = Math.hypot(dx, dy);
-    arrows.push({ x: m.x, y: m.y + m.r + 4, vx: dx / d * CFG.arrowSpeed, vy: dy / d * CFG.arrowSpeed, dead: false });
+    arrows.push({ x: m.x, y: m.y + m.r + 2, vx: dx / d * CFG.arrowSpeed, vy: dy / d * CFG.arrowSpeed, dead: false });
   }
 }
 
@@ -576,11 +583,11 @@ function updateArrows(dt) {
     if (a.dead) continue;
     a.x += a.vx * dt; a.y += a.vy * dt;
     if (pillars.some((p) => a.x > p.x && a.x < p.x + p.w && a.y > p.y && a.y < p.y + p.h)) {
-      a.dead = true; burst(a.x, a.y, 3, PAL.S, 30); continue;
+      a.dead = true; burst(a.x, a.y, 3, [PAL.m, PAL.s, PAL.S], 30); continue;
     }
     if (shield.state === 'held' && Math.hypot(a.x - hand.x, a.y - hand.y) < SH.r + 2) {
       a.dead = true; blocks++;
-      burst(a.x, a.y, 6, SH.light, 60); shake = Math.max(shake, 1.5);
+      burst(a.x, a.y, 6, SHIELD_RAMPS[SH.id], 60); spawnFx('hit', a.x, a.y, SHIELD_RAMPS[SH.id]); shake = Math.max(shake, 1.5);
       if (blocks <= 2) addText(hand.x, hand.y - 14, 'Bloqué !', COL.goldLight, 0.9);
     } else if (Math.hypot(a.x - paladin.x, a.y - paladin.y) < CFG.paladinR + 1) {
       a.dead = true; hurtPaladin();
@@ -595,7 +602,7 @@ function hurtPaladin() {
   if (invuln > 0 || gameOver) return false;
   if (ward && shield.state !== 'held') { // aura du Sanctuaire
     ward = false; invuln = 0.6;
-    burst(paladin.x, paladin.y, 16, SH.light, 80);
+    burst(paladin.x, paladin.y, 16, SHIELD_RAMPS[SH.id], 80);
     particles.push({ ring: true, x: paladin.x, y: paladin.y, r: 6, max: 0.35, life: 0.35, color: SH.light });
     addText(paladin.x, paladin.y - 20, 'Protégé !', SH.light, 0.9);
     shake = Math.max(shake, 2);
@@ -603,11 +610,11 @@ function hurtPaladin() {
   }
   hearts--; invuln = CFG.invulnTime; hurtFlash = 0.3;
   freeze = Math.max(freeze, CFG.hurtStop); shake = Math.max(shake, 6);
-  burst(paladin.x, paladin.y, 10, COL.heart, 70);
+  burst(paladin.x, paladin.y, 10, HURT_RAMP, 70, true); spawnFx('hit', paladin.x, paladin.y - 2, HURT_RAMP);
   if (hearts <= 0) {
     gameOver = true; gameOverTime = 0;
-    burst(paladin.x, paladin.y, 30, PAL.a, 110);
-    burst(paladin.x, paladin.y, 12, PAL.g, 80);
+    burst(paladin.x, paladin.y, 30, [PAL.c, PAL.b, PAL.a, PAL.A], 110, true);
+    burst(paladin.x, paladin.y, 12, SHIELD_RAMPS.novice, 80, true); spawnFx('poof', paladin.x, paladin.y, [PAL.c, PAL.b, PAL.a, PAL.A]);
     endRun();
   }
   return true;
@@ -627,12 +634,17 @@ function updateFloor(dt) {
 // ---------- effets ----------
 const SOUL_HUD = { x: W - WALL - 22, y: WALL + 20 };
 
-function burst(x, y, n, color, speed) {
+// color : une couleur, ou une rampe [sombre … clair] parcourue du clair au sombre pendant la vie
+// heavy : débris qui retombent (gravité) et dont certains font 2 pixels
+function burst(x, y, n, color, speed, heavy) {
   for (let i = 0; i < n; i++) {
-    const a = Math.random() * Math.PI * 2, s = speed * rand(0.3, 1);
-    particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: rand(0.25, 0.5), max: 0.5, color });
+    const a = Math.random() * Math.PI * 2, s = speed * rand(0.3, 1), life = rand(0.25, heavy ? 0.7 : 0.5);
+    particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - (heavy ? 25 : 0), life, max: life, color,
+      g: heavy ? 180 : 0, size: heavy && Math.random() < 0.35 ? 2 : 1 });
   }
 }
+// effets dessinés (sprites.js, FX) : ils jouent leurs images une fois puis disparaissent
+function spawnFx(kind, x, y, ramp) { fxs.push({ kind, x, y, ramp, t: 0 }); }
 function addText(x, y, str, color, size) { texts.push({ x, y, str, color, size, life: 0.9 }); }
 
 function updateFx(dt) {
@@ -640,8 +652,18 @@ function updateFx(dt) {
     p.life -= dt;
     if (p.ring) { p.r += 140 * dt; continue; }
     p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.9; p.vy *= 0.9;
+    if (p.g) p.vy += p.g * dt;
   }
   particles = particles.filter((p) => p.life > 0);
+  for (const f of fxs) f.t += dt;
+  fxs = fxs.filter((f) => f.t * FX[f.kind].fps < FX[f.kind].frames.length);
+  // poussière qui flotte dans la tour (le décor respire, sans attirer l'œil)
+  for (const d of motes) {
+    d.y += d.vy * dt; d.x += Math.sin(time * 0.7 + d.ph) * 3 * dt;
+    if (d.y < WALL) { d.y = H - WALL; d.x = rand(WALL + 2, W - WALL - 2); }
+  }
+  // traînée des âmes
+  for (const w of wisps) if (Math.random() < dt * 30) particles.push({ x: w.x + rand(-1, 1), y: w.y + rand(-1, 1), vx: 0, vy: 0, life: 0.3, max: 0.3, color: [PAL.u, PAL.W] });
   for (const t of texts) { t.y -= 20 * dt; t.life -= dt; }
   texts = texts.filter((t) => t.life > 0);
   // âmes : elles flottent un instant puis filent vers le compteur
@@ -657,6 +679,7 @@ function updateFx(dt) {
   hurtFlash = Math.max(0, hurtFlash - dt);
   invuln = Math.max(0, invuln - dt);
   if (armoryMsg) { armoryMsg.life -= dt; if (armoryMsg.life <= 0) armoryMsg = null; }
+  screenFade = Math.max(0, screenFade - dt * 5);
 }
 
 // ---------- aperçu de visée (avec rebonds, piliers compris) ----------
@@ -725,6 +748,7 @@ function draw() {
     drawHud();
     if (gameOver) drawGameOver();
   }
+  if (screenFade > 0) { ctx.fillStyle = `rgba(7,6,13,${screenFade})`; ctx.fillRect(0, 0, W, H); }
 }
 
 function drawWorld() {
@@ -759,6 +783,11 @@ function drawWorld() {
     for (const p of oldPillars) drawPillar(p, t * H);
     for (const p of pillars) drawPillar(p, -(1 - t) * H);
   } else for (const p of pillars) drawPillar(p, 0);
+
+  // poussière en suspension
+  ctx.fillStyle = PAL.S;
+  for (const d of motes) { ctx.globalAlpha = 0.25 + 0.2 * Math.sin(time * 2 + d.ph); ctx.fillRect(Math.round(d.x), Math.round(d.y), 1, 1); }
+  ctx.globalAlpha = 1;
 
   for (const m of monsters) drawMonster(m);
 
@@ -805,6 +834,7 @@ function drawWorld() {
     ctx.globalAlpha = 1; blit(getSprite('wisp', SPR.wisp), w.x, w.y);
   }
 
+  drawFx();
   drawParticles();
 
   // voile rouge quand on est touché
@@ -819,10 +849,10 @@ function drawPaladin() {
     pxRing(paladin.x, paladin.y - 1, 11); ctx.globalAlpha = 1;
   }
   // ombre au sol
-  ctx.fillStyle = 'rgba(0,0,0,0.35)'; pxRect(paladin.x - 6, paladin.y + 9, 12, 2);
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'; pxRect(paladin.x - 6, paladin.y + 11, 12, 2);
   const fr = fi(time * 2, 2);
   const solid = hurtFlash > 0 ? '#ff8080' : null;
-  blit(getSprite('paladin' + fr, SPR.paladin[fr], null, solid), paladin.x, paladin.y + 1);
+  blit(getSprite('paladin' + fr, SPR.paladin[fr], null, solid), paladin.x, paladin.y + 2);
   if (shield.state === 'held') { const h = shieldHandPos(); blit(shieldSprite(SH.id, SH.r, 0), h.x, h.y); }
 }
 
@@ -839,24 +869,21 @@ function drawMonster(m) {
     ctx.globalAlpha = 0.16 + Math.sin(time * 5 + m.phase) * 0.07; ctx.fillStyle = ramp[2];
     pxDisc(m.x, m.y, m.r + 4); ctx.globalAlpha = 1;
   }
-  if (!m.sil) { ctx.fillStyle = 'rgba(0,0,0,0.3)'; pxRect(m.x - m.r + 2, m.y + m.r - 1, m.r * 2 - 4, 2); } // ombre
   // pas : 2 images par monstre (le chargeur galope quand il fonce)
   const fps = m.type === 'charger' ? (m.mode === 'dash' ? 12 : 4) : m.type === 'grunt' ? 3 : 2;
-  const gf = m.sil ? 0 : fi(time * fps + m.phase, SPR[m.type].length);
+  let gf = m.sil ? 0 : fi(time * fps + m.phase, 2);
+  if (m.type === 'archer' && !m.sil && m.aim > 0.4) gf = 2; // il bande son arc : image de visée
   const over = m.type === 'charger' && m.mode === 'wind' && !solid ? { w: PAL.g } : null;
   const cv = getSprite(id + gf, SPR[m.type][gf], ramp, solid, over);
+  if (!m.sil) { ctx.fillStyle = 'rgba(0,0,0,0.3)'; pxRect(m.x - m.r + 2, m.y + cv.height / 2 - 2, m.r * 2 - 4, 2); } // ombre
   if (m.type === 'charger' && m.mode === 'dash' && !m.sil) { // image rémanente
     ctx.globalAlpha = 0.35; blit(cv, m.x - m.dvx * 0.06, m.y - m.dvy * 0.06); ctx.globalAlpha = 1;
   }
   blit(cv, m.x, m.y + oy);
-  if (m.type === 'archer') {
-    const bf = m.aim > 0.4 ? 1 : 0;
-    blit(getSprite('bow' + bf, SPR.bow[bf], null, solid), m.x, m.y + m.r + 1 + oy);
-  }
   // points de vie restants (au-delà d'un)
   if (!m.sil && m.hp > 1) {
     ctx.fillStyle = ramp[2];
-    for (let i = 0; i < m.hp; i++) ctx.fillRect(Math.round(m.x - m.hp + i * 2), Math.round(m.y - m.r - 3), 1, 1);
+    for (let i = 0; i < m.hp; i++) ctx.fillRect(Math.round(m.x - m.hp + i * 2), Math.round(m.y + oy - cv.height / 2 - 3), 1, 1);
   }
 }
 
@@ -867,11 +894,22 @@ function drawPillar(p, dy) {
 
 function drawParticles() {
   for (const p of particles) {
-    ctx.globalAlpha = Math.max(0, p.life / p.max); ctx.fillStyle = p.color;
+    const k = Math.max(0, p.life / p.max);
+    if (Array.isArray(p.color)) { // rampe : du clair au sombre, sans transparence (pixel art net)
+      ctx.fillStyle = p.color[Math.min(p.color.length - 1, Math.floor(k * p.color.length))];
+    } else { ctx.globalAlpha = k; ctx.fillStyle = p.color; }
     if (p.ring) pxRing(p.x, p.y, p.r);
-    else ctx.fillRect(Math.round(p.x), Math.round(p.y), 1, 1);
+    else { const sz = p.size === 2 && k > 0.4 ? 2 : 1; ctx.fillRect(Math.round(p.x), Math.round(p.y), sz, sz); }
+    ctx.globalAlpha = 1;
   }
-  ctx.globalAlpha = 1;
+}
+
+function drawFx() {
+  for (const f of fxs) {
+    const fx = FX[f.kind], i = Math.min(fx.frames.length - 1, Math.floor(f.t * fx.fps));
+    const cv = getSprite('fx:' + f.kind + i + ':' + f.ramp.join(), fx.frames[i], f.ramp);
+    ctx.drawImage(cv, Math.round(f.x - fx.ax), Math.round(f.y - fx.ay));
+  }
 }
 
 function drawTexts() {
@@ -969,7 +1007,7 @@ function drawGameOver() {
   ctx.restore(); ctx.globalAlpha = 1;
 
   if (lastRun.newRecord && gameOverTime > 0.7) {
-    if (!recordBurstDone) { recordBurstDone = true; burst(W / 2, cy + 46, 30, COL.gold, 120); shake = Math.max(shake, 3); }
+    if (!recordBurstDone) { recordBurstDone = true; burst(W / 2, cy + 46, 30, SHIELD_RAMPS.novice, 120, true); shake = Math.max(shake, 3); }
     ctx.globalAlpha = 0.75 + Math.sin(time * 6) * 0.25;
     ctx.fillStyle = COL.gold; ctx.font = `bold 11px ${FONT}`;
     ctx.fillText(lastRun.prevBest > 0 ? 'Nouveau record !' : 'Premier record !', W / 2, cy + 72);
@@ -1016,7 +1054,7 @@ function drawBestiary() {
     const r = beastCardRect(i), e = save.bestiary[b.id] || { seen: false, kills: 0 };
     drawPanel(r, beastSel === b.id ? PAL.g : (b.rare && e.kills ? beastLight(b.id) : PAL.m), beastSel === b.id);
     // le monstre (silhouette tant qu'il n'est pas vaincu)
-    const fake = { type: b.type, rare: b.rare, x: r.x + r.w / 2, y: r.y + 17, r: b.type === 'brute' ? 10 : b.type === 'charger' ? 6 : 7,
+    const fake = { type: b.type, rare: b.rare, x: r.x + r.w / 2, y: r.y + 17, r: b.type === 'brute' ? 10 : b.type === 'charger' ? 6 : b.type === 'archer' ? 8 : 7,
       hp: 1, maxHp: 1, flash: 0, aim: 0, mode: 'walk', dvx: 0, dvy: 0, phase: i,
       sil: e.kills > 0 ? null : (e.seen ? '#3a3360' : '#221e3a') };
     drawMonster(fake);
@@ -1068,7 +1106,7 @@ function drawArmory() {
     let status, color;
     if (equipped) { status = 'Équipé'; color = COL.gold; }
     else if (owned) { status = 'Toucher pour équiper'; color = COL.text; }
-    else { status = s.cost + ' âmes'; color = affordable ? COL.soulLight : COL.heart; }
+    else { status = s.cost + ' âmes' + (affordable ? ' · Toucher pour acheter' : ''); color = affordable ? COL.soulLight : COL.heart; }
     ctx.fillStyle = color; ctx.font = `bold 7px ${FONT}`;
     ctx.fillText(status, r.x + 38, r.y + 43);
   });
@@ -1095,6 +1133,17 @@ function frame(now) {
   time += dt;
   if (gameOver) gameOverTime += dt;
   if (freeze > 0) { freeze -= dt; dt = 0; }
+  if (intro > 0) {
+    intro = Math.max(0, intro - dt);
+    const k = 1 - intro / CFG.introTime, e = 1 - (1 - k) * (1 - k) * (1 - k); // arrivée amortie
+    paladin.y = H + 20 + (H - 40 - (H + 20)) * e;
+    if (intro === 0) {
+      burst(paladin.x, paladin.y + 10, 14, [PAL.m, PAL.s, PAL.S, PAL.a], 60, true);
+      burst(paladin.x, paladin.y - 10, 16, SHIELD_RAMPS[SH.id], 90, true);
+      spawnFx('hit', paladin.x, paladin.y - 10, SHIELD_RAMPS[SH.id]);
+      shake = Math.max(shake, 3);
+    }
+  }
   if (!gameOver) {
     // sous-pas pour éviter que le bouclier rapide traverse un monstre
     const steps = 3;
